@@ -110,12 +110,80 @@ module. All are published on the Terraform Registry:
 
 ## Importing existing deployments (brownfield)
 
-Import blocks are root-only in Terraform, so adopt an existing tenant from your
-root module. Addresses nest under this module, e.g.
-`module.tenant_config.cato_mailing_list.this["<name>"]`,
-`module.tenant_config.module.sites[0].module.socket-site["<site>"].cato_socket_site.site`,
-`module.tenant_config.module.if_rules[0].cato_if_rule.rules["<rule>"]`. A clean
-adoption plan reads `N to import, 0 to add / change / destroy`.
+The module is **create-only** — every resource issues an `add*`/`create*` mutation. Pointed at a
+tenant that already contains same-named objects, a plain `apply` fails `DUPLICATE_NAME` /
+`"<name> already exists"`. To adopt a tenant that already holds the config, use Terraform
+`import` blocks so Terraform takes ownership instead of re-creating. A clean adoption plan reads
+`N to import, 0 to add / change / destroy` (plus the always-created `cato_bulk_*_move_rule` /
+guard resources, which have no live object and show as `to add`).
+
+### Addressing
+
+`import` blocks are root-only, so they live in your **root** module and every `to` address nests
+under `module.tenant_config.*`. The counted submodules (the sites module and all 18 policy
+families) carry an index `[0]`. The three address shapes:
+
+```hcl
+# native tier-0 / tier-1 resource (keyed by object name)
+to = module.tenant_config.cato_mailing_list.this["<name>"]
+
+# socket-site submodule resource (sites module is counted -> [0])
+to = module.tenant_config.module.sites[0].module.socket-site["<site>"].cato_socket_site.site
+
+# policy-family submodule resource (each family is counted -> [0])
+to = module.tenant_config.module.if_rules[0].cato_if_rule.rules["<rule>"]
+```
+
+### Data-driven import (whole tenant)
+
+Drive the import blocks from the same `config_data/*.json` you feed the module, keying each import
+exactly as the module's `for_each` does and importing by the Cato id in the export. Native types
+key by object `name`; static hosts by `"<site>:<host>"` (id `"<site_id>/<host_id>"`); vSocket
+network ranges by `"<site>:<name> (<subnet>)"`; policy rules/sections by rule/section name.
+
+```hcl
+locals {
+  mig_dir             = "${path.module}/config_data"
+  custom_applications = try(jsondecode(file("${local.mig_dir}/custom_applications.json")), [])
+}
+
+# one-of-each native example
+import {
+  for_each = { for a in local.custom_applications : a.name => a }
+  to       = module.tenant_config.cato_custom_application.this[each.key]
+  id       = each.value.id
+}
+
+# one policy-family example (Internet Firewall rules)
+locals {
+  ifw = jsondecode(file("${local.mig_dir}/all_ifw_rules_and_sections.json")).data.policy.internetFirewall.policy
+}
+import {
+  for_each = { for r in local.ifw.rules : r.rule.name => r.rule }
+  to       = module.tenant_config.module.if_rules[0].cato_if_rule.rules[each.key]
+  id       = each.value.id
+}
+```
+
+A complete, copy-ready set of import blocks for **every** type (tier 0 → sites → all 18 policy
+families, including sub-policies, the webhook root/related split, and composite host/range keys)
+ships as a single parked file in the reference root:
+`reference-architecture-cma-configs-dev/migration.tf.parked`.
+
+### One-shot workflow
+
+```bash
+mv migration.tf.parked migration.tf   # activate (the .parked suffix makes Terraform ignore it)
+terraform plan                        # expect: N to import, 0 to add/change/destroy
+terraform apply                       # adopt live objects into state
+mv migration.tf migration.tf.parked   # re-park (or delete) after a successful apply
+```
+
+**Gotchas.** Use the tenant's OWN export so the ids match. Keep `config_data` filenames
+**canonical/unsuffixed** (`all_wf_rules_and_sections.json`, `socket_sites.json`, …) — the module
+resolves fixed names with no glob, so an account-suffixed export (`..._<accountID>.json`) is
+silently skipped by both the module and these import blocks. After adoption, a `change` in the
+plan means an export is stale — re-export rather than letting Terraform overwrite the live tenant.
 
 ## Authors
 
