@@ -29,7 +29,7 @@ module "ao_rules" {
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.ao_rules.data.policy)).policy.enabled, null)
-  allow_empty_policy = true
+  allow_empty_policy = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -47,7 +47,7 @@ module "amfh_rules" {
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.amfh_rules.data.policy)).policy.enabled, null)
-  allow_empty_policy = true
+  allow_empty_policy = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -65,7 +65,7 @@ module "atr_rules" {
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.atr_rules.data.policy)).policy.enabled, null)
-  allow_empty_policy = true
+  allow_empty_policy = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -76,7 +76,7 @@ module "apc_rules" {
   depends_on = [terraform_data.configs_ready]
   # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
   source  = "catonetworks/bulk-app-control-rules/cato"
-  version = "0.0.5"
+  version = "0.0.6"
   # source = "../terraform-cato-bulk-app-control-rules"
 
   apc_rules_json_file_path = local.config_paths.apc_rules
@@ -85,7 +85,7 @@ module "apc_rules" {
 
   # Data Control sub-toggle (exported as "ENABLED"/"DISABLED" by catocli with the round-2 fix).
   policy_data_control_enabled = try(one(values(local.cfg.apc_rules.data.policy)).policy.policy_data_control_enabled == "ENABLED", false)
-  allow_empty_policy          = true
+  allow_empty_policy          = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -103,7 +103,7 @@ module "cc_rules" {
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.cc_rules.data.policy)).policy.enabled, null)
-  allow_empty_policy = true
+  allow_empty_policy = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -121,7 +121,7 @@ module "dia_rules" {
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.dia_rules.data.policy)).policy.enabled, null)
-  allow_empty_policy = true
+  allow_empty_policy = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -132,7 +132,7 @@ module "if_rules" {
   depends_on = [terraform_data.configs_ready]
   # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
   source  = "catonetworks/bulk-if-rules/cato"
-  version = "0.0.13"
+  version = "0.0.15"
   # source = "../terraform-cato-bulk-if-rules"
 
   ifw_rules_json_file_path = local.config_paths.ifw_rules
@@ -154,13 +154,14 @@ module "if_rules" {
 module "lan_fw_rules" {
   count      = local.present.lan_fw_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
+  # Local override: sectionless-policy fix for cato_bulk_lf_move_rule (section "" = main policy).
+  # Restore the registry source+version below once the fix is published.
   source  = "catonetworks/bulk-lan-fw-rules/cato"
-  version = "0.0.3"
+  version = "0.0.4"
   # source = "../terraform-cato-bulk-lan-fw-rules"
 
   lan_fw_rules_json_file_path = local.config_paths.lan_fw_rules
-  allow_empty_policy          = true
+  allow_empty_policy          = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -192,7 +193,7 @@ module "pa_rules" {
   pa_rules_json_file_path = local.config_paths.pa_rules
 
   policy_enabled     = try(one(values(local.cfg.pa_rules.data.policy)).policy.enabled, null)
-  allow_empty_policy = true
+  allow_empty_policy = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -227,7 +228,7 @@ module "rpf_rules" {
   rpf_rules_json_file_path = local.rpf_rules_json_file_path
 
   policy_enabled      = try(one(values(local.cfg.rpf_rules.data.policy)).policy.enabled, null)
-  allow_empty_policy  = true
+  allow_empty_policy  = var.allow_empty_policy
   allocated_ip_id_map = local.rpf_allocated_ip_id_map
 }
 
@@ -304,7 +305,7 @@ module "ssia_rules" {
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.ssia_rules.data.policy)).policy.enabled, null)
-  allow_empty_policy = true
+  allow_empty_policy = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -322,7 +323,7 @@ module "swp_rules" {
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.swp_rules.data.policy)).policy.enabled, null)
-  allow_empty_policy = true
+  allow_empty_policy = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -340,7 +341,7 @@ module "sb_rules" {
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.sb_rules.data.policy)).policy.enabled, null)
-  allow_empty_policy = true
+  allow_empty_policy = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -358,7 +359,7 @@ module "st_rules" {
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.st_rules.data.policy)).policy.enabled, null)
-  allow_empty_policy = true
+  allow_empty_policy = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -378,7 +379,7 @@ module "ts_rules" {
   policy_enabled = try(one(values(local.cfg.ts_rules.data.policy)).policy.enabled, null)
 
   # Greenfield family — no live rules yet; guard disabled deliberately.
-  allow_empty_policy = true
+  allow_empty_policy = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -393,7 +394,7 @@ module "tls_rules" {
   # source = "../terraform-cato-bulk-tls-rules"
 
   tls_rules_json_file_path = local.config_paths.tls_rules
-  allow_empty_policy       = true
+  allow_empty_policy       = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -414,11 +415,11 @@ module "wf_rules" {
   depends_on = [terraform_data.configs_ready]
   # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
   source  = "catonetworks/bulk-wf-rules/cato"
-  version = "0.0.14"
+  version = "0.0.16"
   # source = "../terraform-cato-bulk-wf-rules"
 
   wf_rules_json_file_path = local.config_paths.wf_rules
-  allow_empty_policy      = true
+  allow_empty_policy      = var.allow_empty_policy
 }
 
 # -------------------------------------------------------------------------
@@ -445,7 +446,7 @@ module "wnw_rules" {
   wnw_rules_json_file_path = local.wnw_rules_json_file_path
 
   policy_enabled      = try(one(values(local.cfg.wnw_rules.data.policy)).policy.enabled, null)
-  allow_empty_policy  = true
+  allow_empty_policy  = var.allow_empty_policy
   allocated_ip_id_map = local.wnw_allocated_ip_id_map
 }
 

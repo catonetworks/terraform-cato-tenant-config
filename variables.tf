@@ -104,3 +104,28 @@ variable "wifi_ssid_passkeys" {
   default     = {}
   sensitive   = true
 }
+
+## Empty-data guards (passed through to the bulk submodules)
+
+variable "allow_empty_sites" {
+  description = <<-EOT
+    Allow the socket-sites submodule to proceed when socket_sites.json resolves to 0 sites
+    (e.g. a vSocket-only tenant, or a greenfield/teardown run). Default true. Set false to
+    re-arm the submodule's guard, which aborts on 0 sites so a truncated or wrong-tenant export
+    cannot silently destroy every live socket site.
+  EOT
+  type        = bool
+  default     = true
+}
+
+variable "allow_empty_policy" {
+  description = <<-EOT
+    Allow each bulk policy-family submodule to proceed when its rules list is empty
+    (greenfield/teardown, or a config_data subset that omits a family). Default true. Set false
+    to re-arm each family's guard, which aborts on 0 rules so a truncated or wrong-tenant export
+    cannot wipe a live policy. NOTE: the Internet Firewall bulk module (bulk-if-rules 0.0.13) does
+    not expose this toggle, so ifw is always governed by that module's own default.
+  EOT
+  type        = bool
+  default     = true
+}

@@ -11,11 +11,20 @@ module "sites" {
   depends_on = [terraform_data.dependencies_ready]
   # TEMP: local clone carrying the VLAN-trunk fix (don't re-add the promoted base
   # range). Restore the registry source + version below once it's released.
-  source = "../terraform-cato-socket-bulk-sites"
-  # source  = "catonetworks/socket-bulk-sites/cato"
-  # version = "0.0.17"
+  source  = "catonetworks/socket-bulk-sites/cato"
+  version = "0.0.19"
+  # source = "../terraform-cato-socket-bulk-sites"
 
   sites_json_file_path = local.config_paths.socket_sites
+  # Present-but-empty socket_sites.json (e.g. a tenant with only vSocket sites) is a
+  # legitimate subset, not a truncated export. Caller-overridable (var default true),
+  # mirroring allow_empty_policy for the policy families.
+  allow_empty_sites = var.allow_empty_sites
+
+  # Wi-Fi SSIDs are created INSIDE this module (per-site child socket module), not
+  # as a separate resource. PSK passkeys never appear in config_data; pass them
+  # through from tfvars, keyed "<site name>:<ssid name>".
+  wifi_ssid_passkeys = var.wifi_ssid_passkeys
 }
 
 # -------------------------------------------------------------------------
@@ -271,61 +280,6 @@ resource "cato_static_host" "this" {
   mac_address = try(each.value.mac_address, null)
 }
 
-
-
-# -------------------------------------------------------------------------
-# Wi-Fi SSIDs — parsing config_data into a local + for_each (native resources; no bulk module for this type)
-# -------------------------------------------------------------------------
-locals {
-  wifi_ssids = merge({}, [
-    for s in try(local.cfg.socket_sites.sites, []) : {
-      for w in try(s.wifi_ssids, []) : "${s.name}:${w.name}" => merge(w, { site_name = s.name })
-    }
-  ]...)
-  wifi_ssid_passkey_names = nonsensitive(keys(var.wifi_ssid_passkeys))
-}
-
-resource "cato_wifi_ssid" "this" {
-  for_each = local.wifi_ssids
-
-  site                      = { id = module.sites[0].socket_sites[each.value.site_name].id }
-  name                      = each.value.name
-  network_interface_id      = each.value.network_interface_id
-  band                      = each.value.band
-  category                  = each.value.category
-  enabled                   = try(each.value.enabled, true)
-  visible                   = try(each.value.visible, true)
-  internet_only             = try(each.value.internet_only, false)
-  subnet                    = each.value.subnet
-  local_ip                  = each.value.local_ip
-  mdns_enabled              = try(each.value.mdns_enabled, false)
-  microsegmentation_enabled = try(each.value.microsegmentation_enabled, false)
-  dhcp                      = try(each.value.dhcp.dhcp_subnet, null) != null ? { dhcp_subnet = each.value.dhcp.dhcp_subnet } : null
-
-  security = {
-    mode                 = each.value.security.mode
-    auth_protocol        = each.value.security.auth_protocol
-    track_authentication = try(each.value.security.track_authentication, null)
-    psk                  = each.value.security.mode == "PSK" ? { passkey = lookup(var.wifi_ssid_passkeys, each.key, "CHANGE_ME") } : null
-  }
-
-}
-
-# Non-blocking (warning) check: a PSK SSID with no supplied passkey applies with a
-# placeholder. Unlike the allocated-IP lookups, depends_on can't defer this -- it's
-# a missing tfvars secret, not a pending resource -- so it's a warning here rather
-# than a plan-aborting precondition.
-check "wifi_ssid_passkeys" {
-  assert {
-    condition = alltrue([
-      for k, v in local.wifi_ssids :
-      v.security.mode != "PSK" || contains(local.wifi_ssid_passkey_names, k)
-    ])
-    error_message = "One or more PSK Wi-Fi SSIDs have no entry in var.wifi_ssid_passkeys and will apply with a placeholder passkey (\"CHANGE_ME\"). Cato never exports passkeys; supply real ones in a gitignored *.tfvars before production use."
-  }
-}
-
-
 # -------------------------------------------------------------------------
 # Cloud Interconnect Sites — parsing config_data into a local + for_each (native resources; no bulk module for this type)
 # -------------------------------------------------------------------------
@@ -467,8 +421,14 @@ locals {
       )
     ])
   }
-  groups         = [for g in local.groups_all : g if local.group_deployable[g.name]]
-  skipped_groups = [for g in local.groups_all : g.name if !local.group_deployable[g.name]]
+  # cato_group requires >= 1 member (provider schema: members SizeAtLeast(1)); an empty
+  # group cannot be represented by the resource, so it is skipped rather than aborting the
+  # apply. Empty groups do exist in live tenants (and in exports) -- surfaced below.
+  group_has_members = { for g in local.groups_all : g.name => length(try(g.members, [])) > 0 }
+
+  groups               = [for g in local.groups_all : g if local.group_deployable[g.name] && local.group_has_members[g.name]]
+  skipped_groups       = [for g in local.groups_all : g.name if !local.group_deployable[g.name]]
+  skipped_groups_empty = [for g in local.groups_all : g.name if local.group_deployable[g.name] && !local.group_has_members[g.name]]
 }
 
 resource "cato_group" "this" {
@@ -497,7 +457,6 @@ resource "terraform_data" "configs_ready" {
     cato_network_range.vsocket,
     cato_ipsec_site.this,
     cato_static_host.this,
-    cato_wifi_ssid.this,
     cato_cloud_interconnect_site.this,
     cato_app_connector.this,
     cato_private_app.this,

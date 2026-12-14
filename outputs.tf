@@ -105,8 +105,8 @@ output "static_hosts_skipped_unmanaged_site" {
 }
 
 output "wifi_ssids" {
-  description = "Wi-Fi SSIDs by \"<site>:<ssid>\" -> id."
-  value       = { for k, w in cato_wifi_ssid.this : k => w.id }
+  description = "Wi-Fi SSIDs by \"<site>:<ssid>\" -> id (created inside the socket-bulk-sites module)."
+  value       = try(module.sites[0].wifi_ssids, {})
 }
 
 output "app_connectors" {
@@ -127,6 +127,11 @@ output "groups" {
 output "groups_skipped_unmanaged_members" {
   description = "Group names omitted because a site-scoped member references a site/subnet/host not managed on this target."
   value       = local.skipped_groups
+}
+
+output "groups_skipped_empty" {
+  description = "Group names omitted because they have 0 members -- cato_group requires >= 1 member, so an empty group cannot be managed by the provider."
+  value       = local.skipped_groups_empty
 }
 
 # -----------------------------------------------------------------------------

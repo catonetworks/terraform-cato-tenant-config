@@ -81,6 +81,80 @@ type keys for `config_files` and the files they map to:
 | 1 — configs | `socket_sites`, `vsocket_sites`, `ipsec_sites`, `static_hosts`, `interconnect_sites`, `app_connectors`, `private_applications`, `groups` → `<key>.json` |
 | 2 — policies | `ao_rules`, `amfh_rules`, `atr_rules`, `apc_rules`, `cc_rules`, `dia_rules`, `ifw_rules`, `lan_fw_rules`, `pa_rules`, `rpf_rules`, `ssia_rules`, `swp_rules`, `sb_rules`, `st_rules`, `ts_rules`, `tls_rules`, `wf_rules`, `wnw_rules` → `all_<fam>_rules_and_sections.json` |
 
+## Two ways to supply config
+
+**(a) Single folder — `config_dir`.** Point at one folder holding the
+default-named exports and the module reads whichever of them are present:
+
+```hcl
+module "tenant_config" {
+  source  = "catonetworks/tenant-config/cato"
+  version = "0.1.0"
+
+  config_dir = "${path.module}/config_data"
+}
+```
+
+This is the common case and the one shown under [Usage](#usage) above.
+
+**(b) Explicit per-type map — `config_files`.** For reference deployments,
+testing, or any time you want every JSON path spelled out (so each type can
+be independently repointed at a different dataset, or disabled with `null`,
+without touching `config_dir`), enumerate every canonical key explicitly.
+`config_dir` can still be left set as a fallback for any key you omit; keys
+you do list always win over it:
+
+```hcl
+module "tenant_config" {
+  source  = "catonetworks/tenant-config/cato"
+  version = "0.1.0"
+
+  # Fallback for any type not explicitly listed below.
+  config_dir = "${path.module}/config_data"
+
+  config_files = {
+    # Tier 0 -- dependencies
+    global_ip_ranges    = "${path.module}/config_data/global_ip_ranges.json"
+    custom_applications = "${path.module}/config_data/custom_applications.json"
+    fqdn_containers     = "${path.module}/config_data/fqdn_containers.json"
+    ip_range_containers = "${path.module}/config_data/ip_range_containers.json"
+    mailing_lists       = "${path.module}/config_data/mailing_lists.json"
+    webhooks            = "${path.module}/config_data/webhooks.json"
+    subscription_groups = "${path.module}/config_data/subscription_groups.json"
+    dhcp_relay_groups   = "${path.module}/config_data/dhcp_relay_groups.json"
+    allocated_ips       = "${path.module}/config_data/allocated_ips.json"
+    # Tier 1 -- configs
+    socket_sites         = "${path.module}/config_data/socket_sites.json"
+    vsocket_sites        = "${path.module}/config_data/vsocket_sites.json"
+    ipsec_sites          = "${path.module}/config_data/ipsec_sites.json"
+    static_hosts         = "${path.module}/config_data/static_hosts.json"
+    interconnect_sites   = "${path.module}/config_data/interconnect_sites.json"
+    app_connectors       = "${path.module}/config_data/app_connectors.json"
+    private_applications = "${path.module}/config_data/private_applications.json"
+    groups               = "${path.module}/config_data/groups.json"
+    # Tier 2 -- policy families
+    ao_rules     = "${path.module}/config_data/all_ao_rules_and_sections.json"
+    amfh_rules   = "${path.module}/config_data/all_amfh_rules_and_sections.json"
+    atr_rules    = "${path.module}/config_data/all_atr_rules_and_sections.json"
+    apc_rules    = "${path.module}/config_data/all_apc_rules_and_sections.json"
+    cc_rules     = "${path.module}/config_data/all_cc_rules_and_sections.json"
+    dia_rules    = "${path.module}/config_data/all_dia_rules_and_sections.json"
+    ifw_rules    = "${path.module}/config_data/all_ifw_rules_and_sections.json"
+    lan_fw_rules = "${path.module}/config_data/all_lan_fw_rules_and_sections.json"
+    pa_rules     = "${path.module}/config_data/all_pa_rules_and_sections.json"
+    rpf_rules    = "${path.module}/config_data/all_rpf_rules_and_sections.json"
+    ssia_rules   = "${path.module}/config_data/all_ssia_rules_and_sections.json"
+    swp_rules    = "${path.module}/config_data/all_swp_rules_and_sections.json"
+    sb_rules     = "${path.module}/config_data/all_sb_rules_and_sections.json"
+    st_rules     = "${path.module}/config_data/all_st_rules_and_sections.json"
+    ts_rules     = "${path.module}/config_data/all_ts_rules_and_sections.json"
+    tls_rules    = "${path.module}/config_data/all_tls_rules_and_sections.json"
+    wf_rules     = null # e.g. skip WAN Firewall on this target
+    wnw_rules    = "${path.module}/config_data/all_wnw_rules_and_sections.json"
+  }
+}
+```
+
 ## Submodules
 
 Sites use the socket-bulk-sites module; each policy family is a dedicated bulk
@@ -165,18 +239,77 @@ import {
 }
 ```
 
+### Canonical migration file (source of truth)
+
 A complete, copy-ready set of import blocks for **every** type (tier 0 → sites → all 18 policy
 families, including sub-policies, the webhook root/related split, and composite host/range keys)
-ships as a single parked file in the reference root:
-`reference-architecture-cma-configs-dev/migration.tf.parked`.
+ships as a single parked file **in this module's root**, and is the **one source of truth**:
+
+```
+migration.tf.parked   # at the root of the terraform-cato-tenant-config module
+```
+
+Every `to` address in it is already written for the wrapped structure
+(`module.tenant_config.module.<fam>[0].…`), and its import ids are read from `${local.config_dir}`
+— so it drops into any deployment root **unchanged**, as long as that root (a) calls the module as
+`module "tenant_config"` and (b) defines `local.config_dir` pointing at that deployment's
+`config_data` export (the `deployment-*` roots already do both). Copy the same file into each
+deployment root; do not hand-maintain per-deployment variants — edit the canonical file and
+re-copy.
+
+<details>
+<summary><strong>Show the migration.tf structure</strong> (abridged — the shipped file covers every type)</summary>
+
+```hcl
+# Import ids are read from the SAME config_data/*.json the module consumes, via the
+# deployment root's local.config_dir. Empty-fallback so a missing file never breaks plan.
+locals {
+  custom_applications    = try(jsondecode(file("${local.config_dir}/custom_applications.json")), [])
+  vsocket_sites_data     = try(jsondecode(file("${local.config_dir}/vsocket_sites.json")).sites, [])
+  static_hosts           = [for h in try(jsondecode(file("${local.config_dir}/static_hosts.json")), []) : h /* ...filtered to managed sites... */]
+  # ...one local per type (tier-0 lists, webhook root/related split, vsocket ranges, policy families)...
+}
+
+# Tier 0 — native account object, keyed by name, imported by Cato id
+import {
+  for_each = { for a in local.custom_applications : a.name => a }
+  to       = module.tenant_config.cato_custom_application.this[each.key]
+  id       = each.value.id
+}
+
+# Tier 1 — socket site inside the counted sites submodule (-> [0])
+import {
+  for_each = { for s in try(local._mig_ss.sites, []) : s.name => s }
+  to       = module.tenant_config.module.sites[0].module.socket-site[each.key].cato_socket_site.site
+  id       = each.value.id
+}
+
+# Tier 1 — static host, composite key "<site>:<host>", composite id "<site_id>/<host_id>"
+import {
+  for_each = { for h in local.static_hosts : "${h.site_name}:${h.name}" => h }
+  to       = module.tenant_config.cato_static_host.this[each.key]
+  id       = "${each.value.site_id}/${each.value.id}"
+}
+
+# Tier 2 — policy family (counted -> [0]); sections, rules, sub-policies, and sub-rules each get a block
+import {
+  for_each = { for r in local.ifw.rules : r.rule.name => r.rule }
+  to       = module.tenant_config.module.if_rules[0].cato_if_rule.rules[each.key]
+  id       = each.value.id
+}
+```
+</details>
 
 ### One-shot workflow
 
 ```bash
-mv migration.tf.parked migration.tf   # activate (the .parked suffix makes Terraform ignore it)
-terraform plan                        # expect: N to import, 0 to add/change/destroy
-terraform apply                       # adopt live objects into state
-mv migration.tf migration.tf.parked   # re-park (or delete) after a successful apply
+# 1. copy the canonical file from the module into THIS deployment root
+cp ../path/to/terraform-cato-tenant-config/migration.tf.parked ./migration.tf.parked
+
+mv migration.tf.parked migration.tf   # 2. activate (the .parked suffix makes Terraform ignore it)
+terraform plan                        # 3. expect: N to import, 0 to add/change/destroy
+terraform apply                       # 4. adopt live objects into state
+mv migration.tf migration.tf.parked   # 5. re-park (or delete) after a successful apply
 ```
 
 **Gotchas.** Use the tenant's OWN export so the ids match. Keep `config_data` filenames

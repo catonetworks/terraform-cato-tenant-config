@@ -1,0 +1,725 @@
+# =============================================================================
+# Consolidated brownfield-adoption migration — module-wrapped edition
+# =============================================================================
+# Adopts a tenant's existing objects into Terraform state so the create-only
+# `terraform-cato-tenant-config` module manages them instead of trying to CREATE
+# them (which fails "<name> already exists"). Targets the NEW structure where the
+# root calls one `module "tenant_config"` (see main.tf), so every address nests
+# under module.tenant_config.* and the counted submodules carry an index:
+#   module.tenant_config.cato_<x>.this[...]                     (native tier-0/1)
+#   module.tenant_config.module.sites[0].module.socket-site[..] (socket sites)
+#   module.tenant_config.module.<fam>_rules[0].cato_<x>[...]    (policy families)
+#
+# The import source data (names + Cato ids) is read straight from the same
+# config_data/*.json this root feeds the module (local.config_dir), re-deriving the
+# module's own keys/filters so the import keys match the resource for_each keys
+# exactly (webhook root/related split, vsocket range composite key, managed-site
+# host filter).
+#
+# PARKED by default (the .parked suffix makes Terraform ignore it). One-shot run
+# against a tenant whose config_data/*.json exports carry THAT tenant's own ids:
+#
+#   1. mv migration.tf.parked migration.tf
+#   2. terraform plan                       # expect "N to import, 0 to add/change/destroy"
+#                                           #  (plus the always-created cato_bulk_*_move_rule /
+#                                           #  guard resources, which have no live object and
+#                                           #  show as "to add")
+#   3. terraform apply                      # adopt the live objects into state
+#   4. mv migration.tf migration.tf.parked  # re-park (or delete) after a successful apply
+#
+# After adoption, a "change" in the plan means a config_data export is stale --
+# re-export rather than letting Terraform overwrite the live tenant.
+# =============================================================================
+
+locals {
+
+  # Empty-but-correctly-shaped fallback so a policy family whose export file is
+  # absent from this deployment's config_data is simply skipped (0 imports) rather
+  # than hard-failing the plan at file()/jsondecode.
+  empty_policy = { rules = [], network_rules = [], sections = [], sub_policies = [], rules_in_sections = [] }
+
+  # ---- raw reads (empty fallback so a missing file never breaks the plan) ----
+  _mig_ss = try(jsondecode(file("${local.config_dir}/socket_sites.json")), { sites = [] })
+  _mig_ac = try(jsondecode(file("${local.config_dir}/app_connectors.json")), { connectors = [] })
+
+  # ---- tier-0 lists (bare arrays, keyed by name on import) -------------------
+  global_ip_ranges    = try(jsondecode(file("${local.config_dir}/global_ip_ranges.json")), [])
+  custom_applications = try(jsondecode(file("${local.config_dir}/custom_applications.json")), [])
+  fqdn_containers     = try(jsondecode(file("${local.config_dir}/fqdn_containers.json")), [])
+  ip_range_containers = try(jsondecode(file("${local.config_dir}/ip_range_containers.json")), [])
+  mailing_lists       = try(jsondecode(file("${local.config_dir}/mailing_lists.json")), [])
+  subscription_groups = try(jsondecode(file("${local.config_dir}/subscription_groups.json")), [])
+  dhcp_relay_groups   = try(jsondecode(file("${local.config_dir}/dhcp_relay_groups.json")), [])
+  allocated_ips       = try(jsondecode(file("${local.config_dir}/allocated_ips.json")), [])
+
+  # ---- webhook root/related split (mirrors module 0-dependencies.tf) ---------
+  webhooks         = try(jsondecode(file("${local.config_dir}/webhooks.json")), [])
+  _wh_by_id        = { for w in local.webhooks : w.id => w.name if try(w.id, null) != null }
+  _wh_related_name = { for w in local.webhooks : w.name => try(local._wh_by_id[w.relatedWebhookId], null) }
+  webhook_roots    = { for w in local.webhooks : w.name => w if local._wh_related_name[w.name] == null }
+  webhook_related  = { for w in local.webhooks : w.name => w if local._wh_related_name[w.name] != null }
+
+  # ---- tier-1 sites / configs ------------------------------------------------
+  vsocket_sites_data      = try(local._vs_json.sites, [])
+  _vs_json                = try(jsondecode(file("${local.config_dir}/vsocket_sites.json")), { sites = [] })
+  ipsec_sites_data        = try(jsondecode(file("${local.config_dir}/ipsec_sites.json")).sites, [])
+  interconnect_sites_data = try(jsondecode(file("${local.config_dir}/interconnect_sites.json")).sites, [])
+  app_connectors          = try(local._mig_ac.connectors, [])
+  private_applications    = try(jsondecode(file("${local.config_dir}/private_applications.json")), [])
+  groups                  = try(jsondecode(file("${local.config_dir}/groups.json")), [])
+
+  # vSocket non-native network ranges. Composite key "<site>:<name> (<subnet>)"
+  # and the native + /31-/32 exclusions mirror cato_network_range.vsocket's
+  # for_each in the module, so the import keys line up exactly.
+  vsocket_network_ranges = merge({}, [
+    for s in local.vsocket_sites_data : {
+      for nr in flatten([for li in try(s.lan_interfaces, []) : try(li.network_ranges, [])]) :
+      "${s.name}:${nr.name} (${nr.subnet})" => nr
+      if try(nr.native_range, false) != true && !contains(["Native", "SecondaryNative"], try(nr.range_type, "")) && tonumber(try(element(split("/", nr.subnet), 1), "24")) < 31
+    }
+  ]...)
+
+  # Static hosts filtered to managed sites (socket + vsocket names), mirroring
+  # the module -- a host whose site is unmanaged has no resource to import into.
+  _managed_site_names = toset(concat(
+    [for s in try(local._mig_ss.sites, []) : s.name],
+    [for s in local.vsocket_sites_data : s.name],
+  ))
+  static_hosts = [for h in try(jsondecode(file("${local.config_dir}/static_hosts.json")), []) : h if contains(local._managed_site_names, h.site_name)]
+}
+
+
+# =============================================================================
+# TIER 0 -- dependencies (module.tenant_config / 0-dependencies.tf)
+# =============================================================================
+
+# The global-IP-ranges singleton ignores the import id and hydrates the whole
+# account range set; any placeholder works. It exists only when the export has
+# ranges, so the import is gated the same way.
+import {
+  for_each = length(local.global_ip_ranges) > 0 ? { "0" = 0 } : {}
+  to       = module.tenant_config.cato_global_ip_ranges.this[each.value]
+  id       = "account"
+}
+
+import {
+  for_each = { for a in local.custom_applications : a.name => a }
+  to       = module.tenant_config.cato_custom_application.this[each.key]
+  id       = each.value.id
+}
+
+import {
+  for_each = { for c in local.fqdn_containers : c.name => c }
+  to       = module.tenant_config.cato_fqdn_container.this[each.key]
+  id       = each.value.id
+}
+
+import {
+  for_each = { for c in local.ip_range_containers : c.name => c }
+  to       = module.tenant_config.cato_ip_address_range_container.this[each.key]
+  id       = each.value.id
+}
+
+import {
+  for_each = {
+    for m in local.mailing_lists : m.name => m
+    if length(try(m.address, [])) > 0 || length(try(m.admin, [])) > 0
+  }
+  to = module.tenant_config.cato_mailing_list.this[each.key]
+  id = each.value.id
+}
+
+import {
+  for_each = { for s in local.subscription_groups : s.name => s }
+  to       = module.tenant_config.cato_subscription_group.this[each.key]
+  id       = each.value.id
+}
+
+# cato_webhook split into .root (reference no other) and .related (reference a
+# root); import each partition into its matching resource (keys = webhook name).
+import {
+  for_each = local.webhook_roots
+  to       = module.tenant_config.cato_webhook.root[each.key]
+  id       = each.value.id
+}
+
+import {
+  for_each = local.webhook_related
+  to       = module.tenant_config.cato_webhook.related[each.key]
+  id       = each.value.id
+}
+
+import {
+  for_each = { for d in local.dhcp_relay_groups : d.name => d }
+  to       = module.tenant_config.cato_dhcp_relay_group.this[each.key]
+  id       = each.value.id
+}
+
+import {
+  for_each = { for a in local.allocated_ips : a.name => a }
+  to       = module.tenant_config.cato_allocated_ip.this[each.key]
+  id       = each.value.ip
+}
+
+
+# =============================================================================
+# TIER 1 -- sites / app-connectors / groups (module.tenant_config / 1-configs.tf)
+# =============================================================================
+
+# ---- Static hosts: composite "<site-id>/<host-id>" import IDs ---------------
+import {
+  for_each = { for h in local.static_hosts : "${h.site_name}:${h.name}" => h }
+  to       = module.tenant_config.cato_static_host.this[each.key]
+  id       = "${each.value.site_id}/${each.value.id}"
+}
+
+# ---- Socket sites + their interfaces/ranges/SSIDs (socket-bulk-sites submodule)
+locals {
+  migration_sites = try(local._mig_ss.sites, [])
+
+  migration_wan = merge([
+    for s in local.migration_sites : {
+      for w in try(s.wan_interfaces, []) :
+      "${s.name}|${w.index}" => {
+        site_name = s.name
+        key       = w.index
+        import_id = w.id
+        is_lte    = w.index == "LTE"
+      }
+    }
+  ]...)
+
+  migration_lan_regular = merge([
+    for s in local.migration_sites : {
+      for l in try(s.lan_interfaces, []) :
+      "${s.name}|${l.index}" => {
+        site_name = s.name
+        key       = l.index
+        import_id = l.id
+      } if !try(l.default_lan, false) && try(l.dest_type, "") != "LAN_LAG_MEMBER" && try(l.id, null) != null && try(l.id, "") != ""
+    }
+  ]...)
+
+  migration_lag_members = merge([
+    for s in local.migration_sites : {
+      for l in try(s.lan_interfaces, []) :
+      "${s.name}|${l.index}" => {
+        site_name = s.name
+        key       = l.index
+        import_id = "${s.id}:${l.index}" # lan.id is null for LAG members -- compute it
+      } if try(l.dest_type, "") == "LAN_LAG_MEMBER"
+    }
+  ]...)
+
+  # Non-native ranges land in the child module's default_interface_ranges,
+  # keyed "<name>_<idx>" over the site's flattened non-native range list.
+  migration_default_ranges = merge([
+    for s in local.migration_sites : {
+      for idx, nr in flatten([
+        for l in try(s.lan_interfaces, []) : [
+          for nr in try(l.network_ranges, []) : nr
+          if !try(nr.native_range, false)
+        ]
+      ]) :
+      "${s.name}|${nr.name}_${idx}" => {
+        site_name = s.name
+        key       = "${nr.name}_${idx}"
+        import_id = nr.id
+      }
+    }
+  ]...)
+
+  migration_ssids = merge([
+    for s in local.migration_sites : {
+      for ssid in try(s.wifi_ssids, []) :
+      "${s.name}|${ssid.name}" => {
+        site_name = s.name
+        # Wi-Fi SSIDs are created INSIDE the socket-site submodule
+        # (socket-bulk-sites -> child socket module), keyed by the SSID name.
+        key       = ssid.name
+        import_id = ssid.id
+      }
+    }
+  ]...)
+}
+
+import {
+  for_each = { for s in local.migration_sites : s.name => s }
+  to       = module.tenant_config.module.sites[0].module.socket-site[each.key].cato_socket_site.site
+  id       = each.value.id
+}
+
+import {
+  for_each = { for k, v in local.migration_wan : k => v if !v.is_lte }
+  to       = module.tenant_config.module.sites[0].module.socket-site[each.value.site_name].cato_wan_interface.wan[each.value.key]
+  id       = each.value.import_id
+}
+
+import {
+  for_each = { for k, v in local.migration_wan : k => v if v.is_lte }
+  to       = module.tenant_config.module.sites[0].module.socket-site[each.value.site_name].cato_wan_interface.wan_lte[each.value.key]
+  id       = each.value.import_id
+}
+
+import {
+  for_each = local.migration_lan_regular
+  to       = module.tenant_config.module.sites[0].module.socket-site[each.value.site_name].module.lan_interfaces[each.value.key].cato_lan_interface.interface[each.value.key]
+  id       = each.value.import_id
+}
+
+import {
+  for_each = local.migration_lag_members
+  to       = module.tenant_config.module.sites[0].module.socket-site[each.value.site_name].cato_lan_interface_lag_member.lag_lan_members[each.value.key]
+  id       = each.value.import_id
+}
+
+import {
+  for_each = local.migration_default_ranges
+  to       = module.tenant_config.module.sites[0].module.socket-site[each.value.site_name].cato_network_range.default_interface_ranges[each.value.key]
+  id       = each.value.import_id
+}
+
+import {
+  for_each = local.migration_ssids
+  # cato_wifi_ssid.this lives in the socket-site submodule, keyed by SSID name.
+  to = module.tenant_config.module.sites[0].module.socket-site[each.value.site_name].cato_wifi_ssid.this[each.value.key]
+  id = each.value.import_id
+}
+
+# ---- Placeholder (non-socket) sites: vsocket / ipsec / interconnect ---------
+# Provisioned as shell sites (site + native range) keyed by site NAME. Import by
+# the Cato site id so they adopt instead of failing "name already exists".
+import {
+  for_each = { for s in local.vsocket_sites_data : s.name => s }
+  to       = module.tenant_config.cato_socket_site.vsocket[each.key]
+  id       = each.value.id
+}
+
+# Non-native network ranges inside the vSocket placeholder sites. Composite key
+# "<site>:<name> (<subnet>)" matches cato_network_range.vsocket's for_each.
+import {
+  for_each = { for k, r in local.vsocket_network_ranges : k => r if try(r.id, null) != null }
+  to       = module.tenant_config.cato_network_range.vsocket[each.key]
+  id       = each.value.id
+}
+
+import {
+  for_each = { for s in local.ipsec_sites_data : s.name => s }
+  to       = module.tenant_config.cato_ipsec_site.this[each.key]
+  id       = each.value.id
+}
+
+import {
+  for_each = { for s in local.interconnect_sites_data : s.name => s }
+  to       = module.tenant_config.cato_cloud_interconnect_site.this[each.key]
+  id       = each.value.id
+}
+
+# ---- App connectors + private apps ------------------------------------------
+import {
+  for_each = { for c in local.app_connectors : c.name => c }
+  to       = module.tenant_config.cato_app_connector.this[each.key]
+  id       = each.value.id
+}
+
+import {
+  for_each = { for p in local.private_applications : p.name => p }
+  to       = module.tenant_config.cato_private_app.this[each.key]
+  id       = each.value.id
+}
+
+# ---- Groups -----------------------------------------------------------------
+# Adopt by Cato id (present in config_data/groups.json). The module skips groups
+# with 0 members (cato_group requires >= 1 member) and groups whose site-scoped
+# members reference unmanaged sites -- importing either would point at a resource
+# the module never creates ("configuration for import target does not exist"), so
+# only import non-empty groups (own-export assumption keeps the rest deployable).
+import {
+  for_each = { for g in local.groups : g.name => g if length(try(g.members, [])) > 0 }
+  to       = module.tenant_config.cato_group.this[each.key]
+  id       = each.value.id
+}
+
+
+# =============================================================================
+# TIER 2 -- policy families (module.tenant_config / 2-policies.tf)
+# Each bulk family is a counted submodule, so addresses carry [0].
+# =============================================================================
+
+# ---- Always-On (ao) ---------------------------------------------------------
+locals {
+  ao_migrate_json   = try(jsondecode(file("${local.config_dir}/all_ao_rules_and_sections.json")), { data = { policy = {} } })
+  ao_migrate_policy = try(local.ao_migrate_json.data.policy.ztnaAlwaysOn.policy, local.empty_policy)
+  ao_migrate_rules  = { for rw in local.ao_migrate_policy.rules : rw.rule.name => rw.rule.id }
+  ao_migrate_sections = {
+    for s in local.ao_migrate_policy.sections : s.section_name => s.section_id if try(s.section_id, null) != null && try(s.section_id, "") != ""
+  }
+}
+
+import {
+  for_each = local.ao_migrate_rules
+  to       = module.tenant_config.module.ao_rules[0].cato_always_on_rule.rules[each.key]
+  id       = each.value
+}
+
+import {
+  for_each = local.ao_migrate_sections
+  to       = module.tenant_config.module.ao_rules[0].cato_always_on_section.sections[each.key]
+  id       = each.value
+}
+
+# ---- App Tenant Restriction (atr) -------------------------------------------
+locals {
+  atr_migrate_json   = try(jsondecode(file("${local.config_dir}/all_atr_rules_and_sections.json")), { data = { policy = {} } })
+  atr_migrate_policy = try(local.atr_migrate_json.data.policy.appTenantRestriction.policy, local.empty_policy)
+  atr_migrate_rules  = { for rw in local.atr_migrate_policy.rules : rw.rule.name => rw.rule.id }
+}
+
+import {
+  for_each = local.atr_migrate_rules
+  to       = module.tenant_config.module.atr_rules[0].cato_app_tenant_restriction_rule.rules[each.key]
+  id       = each.value
+}
+
+# ---- Application Control (apc) ----------------------------------------------
+locals {
+  apc          = try(jsondecode(file("${local.config_dir}/all_apc_rules_and_sections.json")).data.policy.applicationControl.policy, local.empty_policy)
+  apc_sections = { for s in local.apc.sections : s.section_name => s if try(s.section_id, null) != null && try(s.section_id, "") != "" }
+  apc_rules    = { for r in local.apc.rules : r.rule.name => r.rule }
+}
+
+import {
+  for_each = local.apc_sections
+  to       = module.tenant_config.module.apc_rules[0].cato_application_control_section.sections[each.key]
+  id       = each.value.section_id
+}
+
+import {
+  for_each = local.apc_rules
+  to       = module.tenant_config.module.apc_rules[0].cato_application_control_rule.rules[each.key]
+  id       = each.value.id
+}
+
+# ---- Anti-Malware File Hash (amfh) ------------------------------------------
+locals {
+  amfh          = try(jsondecode(file("${local.config_dir}/all_amfh_rules_and_sections.json")).data.policy.antiMalwareFileHash.policy, local.empty_policy)
+  amfh_sections = { for s in local.amfh.sections : s.section_name => s if try(s.section_id, null) != null && try(s.section_id, "") != "" }
+  amfh_rules    = { for r in local.amfh.rules : r.rule.name => r.rule }
+}
+
+import {
+  for_each = local.amfh_sections
+  to       = module.tenant_config.module.amfh_rules[0].cato_anti_malware_file_hash_section.sections[each.key]
+  id       = each.value.section_id
+}
+
+import {
+  for_each = local.amfh_rules
+  to       = module.tenant_config.module.amfh_rules[0].cato_anti_malware_file_hash_rule.rules[each.key]
+  id       = each.value.id
+}
+
+# ---- Client Connectivity (cc) -----------------------------------------------
+locals {
+  cc_migrate_json   = try(jsondecode(file("${local.config_dir}/all_cc_rules_and_sections.json")), { data = { policy = {} } })
+  cc_migrate_policy = try(local.cc_migrate_json.data.policy.clientConnectivity.policy, local.empty_policy)
+  cc_migrate_rules  = { for rw in local.cc_migrate_policy.rules : rw.rule.name => rw.rule.id }
+}
+
+import {
+  for_each = local.cc_migrate_rules
+  to       = module.tenant_config.module.cc_rules[0].cato_client_connectivity_rule.rules[each.key]
+  id       = each.value
+}
+
+# ---- Dynamic IP Allocation (dia) --------------------------------------------
+locals {
+  dia_migrate_json   = try(jsondecode(file("${local.config_dir}/all_dia_rules_and_sections.json")), { data = { policy = {} } })
+  dia_migrate_policy = try(local.dia_migrate_json.data.policy.dynamicIpAllocation.policy, local.empty_policy)
+  dia_migrate_rules  = { for rw in local.dia_migrate_policy.rules : rw.rule.name => rw.rule.id }
+}
+
+import {
+  for_each = local.dia_migrate_rules
+  to       = module.tenant_config.module.dia_rules[0].cato_dynamic_ip_allocation_rule.rules[each.key]
+  id       = each.value
+}
+
+# ---- Internet Firewall (ifw) -- includes sub-policies and their rules -------
+locals {
+  ifw_migration = try(jsondecode(file("${local.config_dir}/all_ifw_rules_and_sections.json")).data.policy.internetFirewall.policy, local.empty_policy)
+
+  ifw_main_sections = { for s in local.ifw_migration.sections : s.section_name => s if try(s.sub_policy_name, null) == null && try(s.section_id, null) != null && try(s.section_id, "") != "" }
+  ifw_main_rules    = { for r in local.ifw_migration.rules : r.rule.name => r.rule if try(r.sub_policy_name, null) == null }
+  ifw_sub_policies  = { for sp in try(local.ifw_migration.sub_policies, []) : sp.sub_policy_name => sp }
+  ifw_sub_rules     = { for r in local.ifw_migration.rules : "${r.sub_policy_name}::${r.rule.name}" => r.rule if try(r.sub_policy_name, null) != null }
+}
+
+import {
+  for_each = local.ifw_main_sections
+  to       = module.tenant_config.module.if_rules[0].cato_if_section.sections[each.key]
+  id       = each.value.section_id
+}
+
+import {
+  for_each = local.ifw_main_rules
+  to       = module.tenant_config.module.if_rules[0].cato_if_rule.rules[each.key]
+  id       = each.value.id
+}
+
+import {
+  for_each = local.ifw_sub_policies
+  to       = module.tenant_config.module.if_rules[0].cato_if_sub_policy.sub_policies[each.key]
+  id       = each.value.sub_policy_id
+}
+
+import {
+  for_each = local.ifw_sub_rules
+  to       = module.tenant_config.module.if_rules[0].cato_if_rule.sub_rules[each.key]
+  id       = each.value.id
+}
+
+# ---- LAN Firewall (socketLan) -- includes sub-policies and their rules ------
+locals {
+  lanfw = try(jsondecode(file("${local.config_dir}/all_lan_fw_rules_and_sections.json")).data.policy.socketLan.policy, local.empty_policy)
+
+  lanfw_main_sections = {
+    for s in local.lanfw.sections : s.section_name => s
+    if try(s.sub_policy_name, null) == null && try(s.section_id, null) != null && try(s.section_id, "") != ""
+  }
+  lanfw_sub_sections = {
+    for s in local.lanfw.sections : "${s.sub_policy_name}::${s.section_name}" => s
+    if try(s.sub_policy_name, null) != null && try(s.section_id, null) != null && try(s.section_id, "") != ""
+  }
+  lanfw_sub_policies = {
+    for sp in try(local.lanfw.sub_policies, []) : sp.sub_policy_name => sp
+  }
+  lanfw_network_rules = {
+    for nr in local.lanfw.network_rules : nr.rule.name => nr.rule
+  }
+  lanfw_firewall_rules = merge([
+    for nr in local.lanfw.network_rules : {
+      for fw in try(nr.firewall_rules, []) :
+      "${nr.rule.name}::${fw.rule.name}" => fw.rule
+    }
+  ]...)
+}
+
+import {
+  for_each = local.lanfw_main_sections
+  to       = module.tenant_config.module.lan_fw_rules[0].cato_socket_lan_section.sections[each.key]
+  id       = each.value.section_id
+}
+
+import {
+  for_each = local.lanfw_sub_sections
+  to       = module.tenant_config.module.lan_fw_rules[0].cato_socket_lan_section.sub_sections[each.key]
+  id       = each.value.section_id
+}
+
+import {
+  for_each = local.lanfw_sub_policies
+  to       = module.tenant_config.module.lan_fw_rules[0].cato_lf_sub_policy.sub_policies[each.key]
+  id       = each.value.sub_policy_id
+}
+
+import {
+  for_each = local.lanfw_network_rules
+  to       = module.tenant_config.module.lan_fw_rules[0].cato_socket_lan_network_rule.network_rules[each.key]
+  id       = each.value.id
+}
+
+import {
+  for_each = local.lanfw_firewall_rules
+  to       = module.tenant_config.module.lan_fw_rules[0].cato_socket_lan_firewall_rule.firewall_rules[each.key]
+  id       = each.value.id
+}
+
+# ---- Private Access (pa) ----------------------------------------------------
+locals {
+  pa_migrate_json     = try(jsondecode(file("${local.config_dir}/all_pa_rules_and_sections.json")), { data = { policy = {} } })
+  pa_migrate_rules    = { for rw in local.pa_migrate_json.data.policy.privateAccess.policy.rules : rw.rule.name => rw.rule.id }
+  pa_migrate_sections = { for s in try(local.pa_migrate_json.data.policy.privateAccess.policy.sections, []) : s.section_name => s.section_id if try(s.section_id, null) != null && try(s.section_id, "") != "" }
+}
+
+import {
+  for_each = local.pa_migrate_rules
+  to       = module.tenant_config.module.pa_rules[0].cato_private_access_rule.rules[each.key]
+  id       = each.value
+}
+
+# cato_private_access_section.this is a ROOT resource in the module (2-policies.tf),
+# keyed by section_name. Imported by section id.
+import {
+  for_each = local.pa_migrate_sections
+  to       = module.tenant_config.cato_private_access_section.this[each.key]
+  id       = each.value
+}
+
+# ---- Remote Port Forward (rpf) ----------------------------------------------
+locals {
+  rpf_migration_json     = try(jsondecode(file("${local.config_dir}/all_rpf_rules_and_sections.json")), { data = { policy = {} } })
+  rpf_migration_policy   = try(local.rpf_migration_json.data.policy.remotePortFwd.policy, local.empty_policy)
+  rpf_migration_sections = { for s in local.rpf_migration_policy.sections : s.section_name => s.section_id if try(s.section_id, null) != null && try(s.section_id, "") != "" }
+  rpf_migration_rules    = { for rw in local.rpf_migration_policy.rules : rw.rule.name => rw.rule.id }
+}
+
+import {
+  for_each = local.rpf_migration_sections
+  to       = module.tenant_config.module.rpf_rules[0].cato_remote_port_forward_section.sections[each.key]
+  id       = each.value
+}
+
+import {
+  for_each = local.rpf_migration_rules
+  to       = module.tenant_config.module.rpf_rules[0].cato_remote_port_forward_rule.rules[each.key]
+  id       = each.value
+}
+
+# ---- SDP Static IP Allocation (ssia) ----------------------------------------
+locals {
+  ssia_migration_json     = try(jsondecode(file("${local.config_dir}/all_ssia_rules_and_sections.json")), { data = { policy = {} } })
+  ssia_migration_policy   = try(local.ssia_migration_json.data.policy.sdpStaticIpAllocation.policy, local.empty_policy)
+  ssia_migration_sections = { for s in local.ssia_migration_policy.sections : s.section_name => s.section_id if try(s.section_id, null) != null && try(s.section_id, "") != "" }
+  ssia_migration_rules    = { for rw in local.ssia_migration_policy.rules : rw.rule.name => rw.rule.id }
+}
+
+import {
+  for_each = local.ssia_migration_sections
+  to       = module.tenant_config.module.ssia_rules[0].cato_sdp_static_ip_allocation_section.sections[each.key]
+  id       = each.value
+}
+
+import {
+  for_each = local.ssia_migration_rules
+  to       = module.tenant_config.module.ssia_rules[0].cato_sdp_static_ip_allocation_rule.rules[each.key]
+  id       = each.value
+}
+
+# ---- Site Web Proxy (swp) ---------------------------------------------------
+locals {
+  swp_migration_json     = try(jsondecode(file("${local.config_dir}/all_swp_rules_and_sections.json")), { data = { policy = {} } })
+  swp_migration_policy   = try(local.swp_migration_json.data.policy.siteWebProxy.policy, local.empty_policy)
+  swp_migration_sections = { for s in local.swp_migration_policy.sections : s.section_name => s.section_id if try(s.section_id, null) != null && try(s.section_id, "") != "" }
+  swp_migration_rules    = { for r in local.swp_migration_policy.rules : r.rule.name => r.rule.id }
+}
+
+import {
+  for_each = local.swp_migration_sections
+  to       = module.tenant_config.module.swp_rules[0].cato_site_web_proxy_section.sections[each.key]
+  id       = each.value
+}
+
+import {
+  for_each = local.swp_migration_rules
+  to       = module.tenant_config.module.swp_rules[0].cato_site_web_proxy_rule.rules[each.key]
+  id       = each.value
+}
+
+# ---- Socket Bypass (sb) -----------------------------------------------------
+locals {
+  sb_migration_json     = try(jsondecode(file("${local.config_dir}/all_sb_rules_and_sections.json")), { data = { policy = {} } })
+  sb_migration_policy   = try(local.sb_migration_json.data.policy.socketBypass.policy, local.empty_policy)
+  sb_migration_sections = { for s in local.sb_migration_policy.sections : s.section_name => s.section_id if try(s.section_id, null) != null && try(s.section_id, "") != "" }
+  sb_migration_rules    = { for rw in local.sb_migration_policy.rules : rw.rule.name => rw.rule.id }
+}
+
+import {
+  for_each = local.sb_migration_sections
+  to       = module.tenant_config.module.sb_rules[0].cato_socket_bypass_section.sections[each.key]
+  id       = each.value
+}
+
+import {
+  for_each = local.sb_migration_rules
+  to       = module.tenant_config.module.sb_rules[0].cato_socket_bypass_rule.rules[each.key]
+  id       = each.value
+}
+
+# ---- Split Tunnel (st) ------------------------------------------------------
+locals {
+  st_migration_json     = try(jsondecode(file("${local.config_dir}/all_st_rules_and_sections.json")), { data = { policy = {} } })
+  st_migration_policy   = try(local.st_migration_json.data.policy.splitTunnel.policy, local.empty_policy)
+  st_migration_sections = { for s in local.st_migration_policy.sections : s.section_name => s.section_id if try(s.section_id, null) != null && try(s.section_id, "") != "" }
+  st_migration_rules    = { for rw in local.st_migration_policy.rules : rw.rule.name => rw.rule.id }
+}
+
+import {
+  for_each = local.st_migration_sections
+  to       = module.tenant_config.module.st_rules[0].cato_split_tunnel_section.sections[each.key]
+  id       = each.value
+}
+
+import {
+  for_each = local.st_migration_rules
+  to       = module.tenant_config.module.st_rules[0].cato_split_tunnel_rule.rules[each.key]
+  id       = each.value
+}
+
+# ---- TLS Inspection (tls) ---------------------------------------------------
+locals {
+  tls_migration = try(jsondecode(file("${local.config_dir}/all_tls_rules_and_sections.json")).data.policy.tlsInspect.policy, local.empty_policy)
+}
+
+import {
+  for_each = { for s in local.tls_migration.sections : s.section_name => s if try(s.section_id, null) != null && try(s.section_id, "") != "" }
+  to       = module.tenant_config.module.tls_rules[0].cato_tls_section.sections[each.key]
+  id       = each.value.section_id
+}
+
+import {
+  for_each = { for r in local.tls_migration.rules : r.rule.name => r.rule }
+  to       = module.tenant_config.module.tls_rules[0].cato_tls_rule.rules[each.key]
+  id       = each.value.id
+}
+
+# ---- WAN Firewall (wf) -- includes sub-policies and their rules -------------
+locals {
+  wf_migration = try(jsondecode(file("${local.config_dir}/all_wf_rules_and_sections.json")).data.policy.wanFirewall.policy, local.empty_policy)
+
+  wf_main_sections = { for s in local.wf_migration.sections : s.section_name => s if try(s.sub_policy_name, null) == null && try(s.section_id, null) != null && try(s.section_id, "") != "" }
+  wf_main_rules    = { for r in local.wf_migration.rules : r.rule.name => r.rule if try(r.sub_policy_name, null) == null }
+  wf_sub_policies  = { for sp in try(local.wf_migration.sub_policies, []) : sp.sub_policy_name => sp }
+  wf_sub_rules     = { for r in local.wf_migration.rules : "${r.sub_policy_name}::${r.rule.name}" => r.rule if try(r.sub_policy_name, null) != null }
+}
+
+import {
+  for_each = local.wf_main_sections
+  to       = module.tenant_config.module.wf_rules[0].cato_wf_section.sections[each.key]
+  id       = each.value.section_id
+}
+
+import {
+  for_each = local.wf_main_rules
+  to       = module.tenant_config.module.wf_rules[0].cato_wf_rule.rules[each.key]
+  id       = each.value.id
+}
+
+import {
+  for_each = local.wf_sub_policies
+  to       = module.tenant_config.module.wf_rules[0].cato_wf_sub_policy.sub_policies[each.key]
+  id       = each.value.sub_policy_id
+}
+
+import {
+  for_each = local.wf_sub_rules
+  to       = module.tenant_config.module.wf_rules[0].cato_wf_rule.sub_rules[each.key]
+  id       = each.value.id
+}
+
+# ---- WAN Network (wnw) ------------------------------------------------------
+locals {
+  wnw_migration = try(jsondecode(file("${local.config_dir}/all_wnw_rules_and_sections.json")).data.policy.wanNetwork.policy, local.empty_policy)
+}
+
+import {
+  for_each = { for s in local.wnw_migration.sections : s.section_name => s if try(s.section_id, null) != null && try(s.section_id, "") != "" }
+  to       = module.tenant_config.module.wnw_rules[0].cato_wnw_section.sections[each.key]
+  id       = each.value.section_id
+}
+
+import {
+  for_each = { for r in local.wnw_migration.rules : r.rule.name => r.rule }
+  to       = module.tenant_config.module.wnw_rules[0].cato_wnw_rule.rules[each.key]
+  id       = each.value.id
+}
