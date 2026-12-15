@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (2026-12-10)
+## 0.0.1 (2026-12-15)
 ### Features
 - Initial release. Packages the full Cato tenant build (account-level dependencies, sites, app connectors, private apps, groups, and the 18 bulk policy families) into a single module driven by a `config_data/` export.
 - `config_dir` reads every default-named JSON present in a folder; `config_files` overrides individual types by path or disables a type with `null`.
