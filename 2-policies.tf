@@ -20,16 +20,20 @@ locals {
 module "ao_rules" {
   count      = local.present.ao_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-ao-rules/cato"
-  version = "0.0.3"
-  # source = "../terraform-cato-bulk-ao-rules"
+  source     = "catonetworks/bulk-ao-rules/cato"
+  version    = "0.1.0"
 
   ao_rules_json_file_path = local.config_paths.ao_rules
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.ao_rules.data.policy)).policy.enabled, null)
   allow_empty_policy = var.allow_empty_policy
+
+  # Brownfield append ordering. NO-OP for this family today (reserved stub in the module).
+  section_id_to_start_after = var.ao_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["ao_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -38,16 +42,20 @@ module "ao_rules" {
 module "amfh_rules" {
   count      = local.present.amfh_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-amfh-rules/cato"
-  version = "0.0.3"
-  # source = "../terraform-cato-bulk-amfh-rules"
+  source     = "catonetworks/bulk-amfh-rules/cato"
+  version    = "0.2.0"
 
   amfh_rules_json_file_path = local.config_paths.amfh_rules
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.amfh_rules.data.policy)).policy.enabled, null)
   allow_empty_policy = var.allow_empty_policy
+
+  # Brownfield append ordering. NO-OP for this family today (reserved stub in the module).
+  section_id_to_start_after = var.amfh_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["amfh_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -56,16 +64,20 @@ module "amfh_rules" {
 module "atr_rules" {
   count      = local.present.atr_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-atr-rules/cato"
-  version = "0.0.3"
-  # source = "../terraform-cato-bulk-atr-rules"
+  source     = "catonetworks/bulk-atr-rules/cato"
+  version    = "0.2.0"
 
   atr_rules_json_file_path = local.config_paths.atr_rules
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.atr_rules.data.policy)).policy.enabled, null)
   allow_empty_policy = var.allow_empty_policy
+
+  # Brownfield append ordering. NO-OP for this family today (reserved stub in the module).
+  section_id_to_start_after = var.atr_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["atr_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -74,10 +86,8 @@ module "atr_rules" {
 module "apc_rules" {
   count      = local.present.apc_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-app-control-rules/cato"
-  version = "0.0.6"
-  # source = "../terraform-cato-bulk-app-control-rules"
+  source     = "catonetworks/bulk-app-control-rules/cato"
+  version    = "0.2.0"
 
   apc_rules_json_file_path = local.config_paths.apc_rules
   # Carry the source policy's on/off state across (null = leave unmanaged).
@@ -86,6 +96,12 @@ module "apc_rules" {
   # Data Control sub-toggle (exported as "ENABLED"/"DISABLED" by catocli with the round-2 fix).
   policy_data_control_enabled = try(one(values(local.cfg.apc_rules.data.policy)).policy.policy_data_control_enabled == "ENABLED", false)
   allow_empty_policy          = var.allow_empty_policy
+
+  # Brownfield append ordering. NO-OP for this family today (reserved stub in the module).
+  section_id_to_start_after = var.apc_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["apc_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -94,16 +110,20 @@ module "apc_rules" {
 module "cc_rules" {
   count      = local.present.cc_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-cc-rules/cato"
-  version = "0.0.3"
-  # source = "../terraform-cato-bulk-cc-rules"
+  source     = "catonetworks/bulk-cc-rules/cato"
+  version    = "0.2.0"
 
   cc_rules_json_file_path = local.config_paths.cc_rules
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.cc_rules.data.policy)).policy.enabled, null)
   allow_empty_policy = var.allow_empty_policy
+
+  # Brownfield append ordering. NO-OP for this family today (reserved stub in the module).
+  section_id_to_start_after = var.cc_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["cc_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -112,16 +132,20 @@ module "cc_rules" {
 module "dia_rules" {
   count      = local.present.dia_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-dia-rules/cato"
-  version = "0.0.3"
-  # source = "../terraform-cato-bulk-dia-rules"
+  source     = "catonetworks/bulk-dia-rules/cato"
+  version    = "0.2.0"
 
   dia_rules_json_file_path = local.config_paths.dia_rules
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.dia_rules.data.policy)).policy.enabled, null)
   allow_empty_policy = var.allow_empty_policy
+
+  # Brownfield append ordering. NO-OP for this family today (reserved stub in the module).
+  section_id_to_start_after = var.dia_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["dia_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -130,12 +154,17 @@ module "dia_rules" {
 module "if_rules" {
   count      = local.present.ifw_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-if-rules/cato"
-  version = "0.0.15"
-  # source = "../terraform-cato-bulk-if-rules"
+  source     = "catonetworks/bulk-if-rules/cato"
+  version    = "0.2.0"
 
   ifw_rules_json_file_path = local.config_paths.ifw_rules
+
+  # Brownfield append ordering (EFFECTIVE: cato_bulk_if_move_rule supports it).
+  section_id_to_start_after = var.if_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id instead of creating
+  # (resolved from import_all_from_ids / import_from_ids["ifw_rules"]).
+  import_from_ids = local.policy_import_from_ids["ifw_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -154,14 +183,17 @@ module "if_rules" {
 module "lan_fw_rules" {
   count      = local.present.lan_fw_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # Local override: sectionless-policy fix for cato_bulk_lf_move_rule (section "" = main policy).
-  # Restore the registry source+version below once the fix is published.
-  source  = "catonetworks/bulk-lan-fw-rules/cato"
-  version = "0.0.4"
-  # source = "../terraform-cato-bulk-lan-fw-rules"
+  source     = "catonetworks/bulk-lan-fw-rules/cato"
+  version    = "0.2.0"
 
   lan_fw_rules_json_file_path = local.config_paths.lan_fw_rules
   allow_empty_policy          = var.allow_empty_policy
+
+  # Brownfield append ordering. NO-OP for this family today (reserved stub in the module).
+  section_id_to_start_after = var.lan_fw_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["lan_fw_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -185,15 +217,22 @@ module "pa_rules" {
   # family whose sections live at the root instead of inside the bulk module
   # (the 17 others wire cato_<fam>_rule depends_on cato_<fam>_section internally).
   depends_on = [terraform_data.configs_ready, cato_private_access_section.this]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-private-access/cato"
-  version = "0.0.3"
-  # source = "../terraform-cato-bulk-private-access"
+  source     = "catonetworks/bulk-private-access/cato"
+  version    = "0.1.0"
 
   pa_rules_json_file_path = local.config_paths.pa_rules
 
   policy_enabled     = try(one(values(local.cfg.pa_rules.data.policy)).policy.enabled, null)
   allow_empty_policy = var.allow_empty_policy
+
+  # Brownfield append ordering. NO-OP for this family today (reserved stub in the module;
+  # Private Access has no cato_bulk_*_move_rule resource).
+  section_id_to_start_after = var.pa_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing PA rules by id (import_all_from_ids / import_from_ids).
+  # NOTE: PA sections are native at the root (cato_private_access_section.this below);
+  # their import block lives there, gated on this same resolved flag.
+  import_from_ids = local.policy_import_from_ids["pa_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -214,22 +253,40 @@ resource "cato_private_access_section" "this" {
   # the destroy order and delete non-empty sections first.
 }
 
+# Brownfield adoption of the native Private Access sections, gated on the PA
+# family's resolved import flag (import_all_from_ids / import_from_ids["pa_rules"]).
+# PA is the one family whose sections are native at the root rather than inside its
+# bulk module, so its section import block lives here. Sections with no section_id
+# (default/placeholder) are skipped -- nothing to import, so they are created.
+import {
+  for_each = local.policy_import_from_ids["pa_rules"] ? {
+    for s in local.pa_sections : s.section_name => s
+    if try(s.section_id, null) != null && try(s.section_id, "") != ""
+  } : {}
+  to = cato_private_access_section.this[each.key]
+  id = each.value.section_id
+}
+
 # -------------------------------------------------------------------------
 # Remote Port Forward — bulk module (catonetworks/bulk-rpf-rules/cato)
 # -------------------------------------------------------------------------
 module "rpf_rules" {
   count      = local.present.rpf_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-rpf-rules/cato"
-  version = "0.0.6"
-  # source = "../terraform-cato-bulk-rpf-rules"
+  source     = "catonetworks/bulk-rpf-rules/cato"
+  version    = "0.2.0"
 
   rpf_rules_json_file_path = local.rpf_rules_json_file_path
 
   policy_enabled      = try(one(values(local.cfg.rpf_rules.data.policy)).policy.enabled, null)
   allow_empty_policy  = var.allow_empty_policy
   allocated_ip_id_map = local.rpf_allocated_ip_id_map
+
+  # Brownfield append ordering. NO-OP for this family today (reserved stub in the module).
+  section_id_to_start_after = var.rpf_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["rpf_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -296,16 +353,20 @@ locals {
 module "ssia_rules" {
   count      = local.present.ssia_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-ssia-rules/cato"
-  version = "0.0.3"
-  # source = "../terraform-cato-bulk-ssia-rules"
+  source     = "catonetworks/bulk-ssia-rules/cato"
+  version    = "0.1.0"
 
   ssia_rules_json_file_path = local.config_paths.ssia_rules
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.ssia_rules.data.policy)).policy.enabled, null)
   allow_empty_policy = var.allow_empty_policy
+
+  # Brownfield append ordering. NO-OP for this family today (reserved stub in the module).
+  section_id_to_start_after = var.ssia_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["ssia_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -314,16 +375,20 @@ module "ssia_rules" {
 module "swp_rules" {
   count      = local.present.swp_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-swp-rules/cato"
-  version = "0.0.3"
-  # source = "../terraform-cato-bulk-swp-rules"
+  source     = "catonetworks/bulk-swp-rules/cato"
+  version    = "0.1.0"
 
   swp_rules_json_file_path = local.config_paths.swp_rules
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.swp_rules.data.policy)).policy.enabled, null)
   allow_empty_policy = var.allow_empty_policy
+
+  # Brownfield append ordering. NO-OP for this family today (reserved stub in the module).
+  section_id_to_start_after = var.swp_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["swp_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -332,16 +397,20 @@ module "swp_rules" {
 module "sb_rules" {
   count      = local.present.sb_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-sb-rules/cato"
-  version = "0.0.3"
-  # source = "../terraform-cato-bulk-sb-rules"
+  source     = "catonetworks/bulk-sb-rules/cato"
+  version    = "0.1.0"
 
   sb_rules_json_file_path = local.config_paths.sb_rules
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.sb_rules.data.policy)).policy.enabled, null)
   allow_empty_policy = var.allow_empty_policy
+
+  # Brownfield append ordering. NO-OP for this family today (reserved stub in the module).
+  section_id_to_start_after = var.sb_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["sb_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -350,16 +419,20 @@ module "sb_rules" {
 module "st_rules" {
   count      = local.present.st_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-st-rules/cato"
-  version = "0.0.3"
-  # source = "../terraform-cato-bulk-st-rules"
+  source     = "catonetworks/bulk-st-rules/cato"
+  version    = "0.1.0"
 
   st_rules_json_file_path = local.config_paths.st_rules
 
   # Carry the source policy's on/off state across (null = leave unmanaged).
   policy_enabled     = try(one(values(local.cfg.st_rules.data.policy)).policy.enabled, null)
   allow_empty_policy = var.allow_empty_policy
+
+  # Brownfield append ordering. NO-OP for this family today (reserved stub in the module).
+  section_id_to_start_after = var.st_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["st_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -368,10 +441,8 @@ module "st_rules" {
 module "ts_rules" {
   count      = local.present.ts_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-ts-rules/cato"
-  version = "0.0.3"
-  # source = "../terraform-cato-bulk-ts-rules"
+  source     = "catonetworks/bulk-ts-rules/cato"
+  version    = "0.1.0"
 
   ts_rules_json_file_path = local.config_paths.ts_rules
 
@@ -380,6 +451,12 @@ module "ts_rules" {
 
   # Greenfield family — no live rules yet; guard disabled deliberately.
   allow_empty_policy = var.allow_empty_policy
+
+  # Brownfield append ordering. NO-OP for this family today (reserved stub in the module).
+  section_id_to_start_after = var.ts_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["ts_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -388,13 +465,17 @@ module "ts_rules" {
 module "tls_rules" {
   count      = local.present.tls_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-tls-rules/cato"
-  version = "0.0.5"
-  # source = "../terraform-cato-bulk-tls-rules"
+  source     = "catonetworks/bulk-tls-rules/cato"
+  version    = "0.2.0"
 
   tls_rules_json_file_path = local.config_paths.tls_rules
   allow_empty_policy       = var.allow_empty_policy
+
+  # Brownfield append ordering (EFFECTIVE: cato_bulk_tls_move_rule supports it).
+  section_id_to_start_after = var.tls_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["tls_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -413,13 +494,17 @@ module "tls_rules" {
 module "wf_rules" {
   count      = local.present.wf_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-wf-rules/cato"
-  version = "0.0.16"
-  # source = "../terraform-cato-bulk-wf-rules"
+  source     = "catonetworks/bulk-wf-rules/cato"
+  version    = "0.2.0"
 
   wf_rules_json_file_path = local.config_paths.wf_rules
   allow_empty_policy      = var.allow_empty_policy
+
+  # Brownfield append ordering (EFFECTIVE: cato_bulk_wf_move_rule supports it).
+  section_id_to_start_after = var.wf_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["wf_rules"]
 }
 
 # -------------------------------------------------------------------------
@@ -438,16 +523,20 @@ module "wf_rules" {
 module "wnw_rules" {
   count      = local.present.wnw_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
-  # TEMP (local-clone test until modules stabilize); restore the 2 lines below to publish:
-  source  = "catonetworks/bulk-wnw-rules/cato"
-  version = "0.0.5"
-  # source = "../terraform-cato-bulk-wnw-rules"
+  source     = "catonetworks/bulk-wnw-rules/cato"
+  version    = "0.1.0"
 
   wnw_rules_json_file_path = local.wnw_rules_json_file_path
 
   policy_enabled      = try(one(values(local.cfg.wnw_rules.data.policy)).policy.enabled, null)
   allow_empty_policy  = var.allow_empty_policy
   allocated_ip_id_map = local.wnw_allocated_ip_id_map
+
+  # Brownfield append ordering (EFFECTIVE: cato_bulk_wnw_move_rule supports it).
+  section_id_to_start_after = var.wnw_rule_section_id_to_start_after
+
+  # Brownfield adoption: import existing objects by id (import_all_from_ids / import_from_ids).
+  import_from_ids = local.policy_import_from_ids["wnw_rules"]
 }
 
 # -------------------------------------------------------------------------

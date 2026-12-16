@@ -129,3 +129,159 @@ variable "allow_empty_policy" {
   type        = bool
   default     = true
 }
+
+## Brownfield import toggle (per policy family; passed through to the bulk submodules)
+#
+# Per-family switch to ADOPT a family's existing objects into state by their Cato id
+# (read from the same export JSON) instead of creating them -- for pointing this module
+# at a tenant that already holds the config. Keyed by family prefix (e.g. "ifw", "wf").
+# Absent/false for a family = normal create. Requires Terraform >= 1.16.0, because the
+# import blocks live INSIDE the bulk submodules (import blocks in a child module).
+#
+# Keys match config_files / locals.config_filenames EXACTLY (ifw_rules, wf_rules, ...),
+# not a bare family prefix, so a deployment uses the same key in both maps. All 18
+# policy families are wired through to their bulk module's import_from_ids toggle.
+#
+# PRECEDENCE: var.import_all_from_ids (below) wins. When it is true every family
+# imports and this per-family map is NOT consulted. When it is false/unset, each
+# family reads this map (absent/false = normal create).
+variable "import_from_ids" {
+  description = "Per-family brownfield import toggle keyed by the config_files key for that family (ifw_rules, wf_rules, ...), matching config_files/config_filenames exactly. true = adopt that family's existing objects by id instead of creating them. Requires Terraform >= 1.16.0. Absent/false = normal create. Ignored for every family when import_all_from_ids = true."
+  type        = map(bool)
+  default     = {}
+}
+
+# Blanket brownfield-import switch for the WHOLE tenant -- the "import everything
+# from config_dir" mode. When true, every adoptable object is imported from its
+# existing Cato id (read from the export) instead of created: all 18 policy
+# families (bypassing the per-family import_from_ids map), the native PA sections,
+# AND every Tier 0 dependency + Tier 1 site object (see 3-import.tf). WITHOUT having
+# to enumerate anything. When false (default), per-family var.import_from_ids decides
+# the policy families and Tier 0/1 objects are created (set this to true to adopt
+# them too). Requires Terraform >= 1.16.0. Synthetic resources (cato_bulk_*_move_rule,
+# guards, policy singletons) and placeholder "Default Section" always create.
+variable "import_all_from_ids" {
+  description = "Blanket brownfield import toggle for the WHOLE tenant. true = adopt every existing object by id (import-everything mode): all 18 policy families (bypassing import_from_ids), native PA sections, and all Tier 0/1 dependency + site objects. false (default) = defer to import_from_ids per policy family; Tier 0/1 objects create (set true to adopt them too). Requires Terraform >= 1.16.0."
+  type        = bool
+  default     = false
+}
+
+## Section positioning (per policy family; passed through to the bulk submodules)
+#
+# Optional "start adding this family's sections/rules AFTER this existing section id"
+# control for brownfield append ordering, passed down to each family's bulk module as
+# section_id_to_start_after. Default null = append at the end of the policy (no change).
+#
+# EFFECTIVE TODAY on only 4 families -- if, tls, wf, wnw -- whose provider
+# cato_bulk_*_move_rule resource exposes section_to_start_after_id. The other 14 vars
+# are accepted for interface parity but are NO-OPS until the provider adds section
+# positioning to their move-rule resources (the bulk modules declare the input as a
+# reserved stub). See 2-policies.tf.
+
+variable "ao_rule_section_id_to_start_after" {
+  description = "Always-On: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity."
+  type        = string
+  default     = null
+}
+
+variable "amfh_rule_section_id_to_start_after" {
+  description = "Anti-Malware File Hash: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity."
+  type        = string
+  default     = null
+}
+
+variable "atr_rule_section_id_to_start_after" {
+  description = "App Tenant Restriction: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity."
+  type        = string
+  default     = null
+}
+
+variable "apc_rule_section_id_to_start_after" {
+  description = "Application Control: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity."
+  type        = string
+  default     = null
+}
+
+variable "cc_rule_section_id_to_start_after" {
+  description = "Client Connectivity: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity."
+  type        = string
+  default     = null
+}
+
+variable "dia_rule_section_id_to_start_after" {
+  description = "Dynamic IP Allocation: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity."
+  type        = string
+  default     = null
+}
+
+variable "if_rule_section_id_to_start_after" {
+  description = "Internet Firewall: section id to start adding rules after (append ordering for brownfield). EFFECTIVE -- passed to the if-rules bulk module's cato_bulk_if_move_rule. Default null appends at end."
+  type        = string
+  default     = null
+}
+
+variable "lan_fw_rule_section_id_to_start_after" {
+  description = "LAN Firewall: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity."
+  type        = string
+  default     = null
+}
+
+variable "pa_rule_section_id_to_start_after" {
+  description = "Private Access: section id to start adding rules after. NO-OP today (this family has no cato_bulk_*_move_rule resource); reserved for interface parity."
+  type        = string
+  default     = null
+}
+
+variable "rpf_rule_section_id_to_start_after" {
+  description = "Remote Port Forward: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity."
+  type        = string
+  default     = null
+}
+
+variable "ssia_rule_section_id_to_start_after" {
+  description = "SDP Static IP Allocation: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity."
+  type        = string
+  default     = null
+}
+
+variable "swp_rule_section_id_to_start_after" {
+  description = "Site Web Proxy: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity."
+  type        = string
+  default     = null
+}
+
+variable "sb_rule_section_id_to_start_after" {
+  description = "Socket Bypass: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity."
+  type        = string
+  default     = null
+}
+
+variable "st_rule_section_id_to_start_after" {
+  description = "Split Tunnel: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity."
+  type        = string
+  default     = null
+}
+
+variable "ts_rule_section_id_to_start_after" {
+  description = "Terminal Server: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity."
+  type        = string
+  default     = null
+}
+
+variable "tls_rule_section_id_to_start_after" {
+  description = "TLS Inspection: section id to start adding rules after (append ordering for brownfield). EFFECTIVE -- passed to the tls-rules bulk module's cato_bulk_tls_move_rule. Default null appends at end."
+  type        = string
+  default     = null
+}
+
+variable "wf_rule_section_id_to_start_after" {
+  description = "WAN Firewall: section id to start adding rules after (append ordering for brownfield). EFFECTIVE -- passed to the wf-rules bulk module's cato_bulk_wf_move_rule. Default null appends at end."
+  type        = string
+  default     = null
+}
+
+variable "wnw_rule_section_id_to_start_after" {
+  description = "WAN Network: section id to start adding rules after (append ordering for brownfield). EFFECTIVE -- passed to the wnw-rules bulk module's cato_bulk_wnw_move_rule. Default null appends at end."
+  type        = string
+  default     = null
+}
