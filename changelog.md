@@ -4,6 +4,7 @@
 
 ### Featues
 - Fixed updating the wf_rule module version number
+- Purged migration.tf
 
 ## 0.1.0 (2026-12-16)
 
