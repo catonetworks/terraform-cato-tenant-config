@@ -56,7 +56,7 @@ locals {
 
 module "tenant_config" {
   source  = "catonetworks/tenant-config/cato"
-  version = ">= 0.1.0"
+  version = ">= 0.1.1"
 
   # Read every default-named JSON present in this folder.
   config_dir = local.config_dir
@@ -102,7 +102,7 @@ locals {
 
 module "tenant_config" {
   source  = "catonetworks/tenant-config/cato"
-  version = ">= 0.1.0"
+  version = ">= 0.1.1"
 
   config_dir = local.config_dir
 }
@@ -124,7 +124,7 @@ locals {
 
 module "tenant_config" {
   source  = "catonetworks/tenant-config/cato"
-  version = ">= 0.1.0"
+  version = ">= 0.1.1"
 
   # Fallback for any type not explicitly listed below.
   config_dir = local.config_dir
@@ -170,6 +170,28 @@ module "tenant_config" {
     wf_rules     = null # e.g. skip WAN Firewall on this target
     wnw_rules    = "${local.config_dir}/all_wnw_rules_and_sections.json"
   }, var.config_files)
+
+  # Brownfield - Add specific rule types to import using ids in the source config data
+  import_from_ids = {
+    ao_rules     = true
+    amfh_rules   = true
+    atr_rules    = true
+    apc_rules    = true
+    cc_rules     = true
+    dia_rules    = true
+    ifw_rules    = true
+    lan_fw_rules = true
+    pa_rules     = true
+    rpf_rules    = true
+    ssia_rules   = true
+    swp_rules    = true
+    sb_rules     = true
+    st_rules     = true
+    ts_rules     = true
+    tls_rules    = true
+    wf_rules     = true
+    wnw_rules    = true
+  }
 }
 ```
 
@@ -251,7 +273,7 @@ and set `import_all_from_ids = true`; every Tier 0/1 object, site, and policy fa
 ```hcl
 module "tenant_config" {
   source  = "catonetworks/tenant-config/cato"
-  version = ">= 0.1.0"
+  version = ">= 0.1.1"
 
   config_dir = local.config_dir
 
@@ -273,7 +295,7 @@ Families set to `false`/absent are created; `import_all_from_ids` stays `false` 
 ```hcl
 module "tenant_config" {
   source  = "catonetworks/tenant-config/cato"
-  version = ">= 0.1.0"
+  version = ">= 0.1.1"
 
   config_files = merge({
     ifw_rules = "${local.config_dir}/all_ifw_rules_and_sections.json"
@@ -512,24 +534,24 @@ Apache 2 Licensed. See [LICENSE](./LICENSE) for full details.
 | Name | Source | Version |
 | ---- | ------ | ------- |
 | <a name="module_amfh_rules"></a> [amfh\_rules](#module\_amfh\_rules) | catonetworks/bulk-amfh-rules/cato | 0.2.0 |
-| <a name="module_ao_rules"></a> [ao\_rules](#module\_ao\_rules) | catonetworks/bulk-ao-rules/cato | 0.1.0 |
+| <a name="module_ao_rules"></a> [ao\_rules](#module\_ao\_rules) | catonetworks/bulk-ao-rules/cato | 0.1.1 |
 | <a name="module_apc_rules"></a> [apc\_rules](#module\_apc\_rules) | catonetworks/bulk-app-control-rules/cato | 0.2.0 |
 | <a name="module_atr_rules"></a> [atr\_rules](#module\_atr\_rules) | catonetworks/bulk-atr-rules/cato | 0.2.0 |
 | <a name="module_cc_rules"></a> [cc\_rules](#module\_cc\_rules) | catonetworks/bulk-cc-rules/cato | 0.2.0 |
 | <a name="module_dia_rules"></a> [dia\_rules](#module\_dia\_rules) | catonetworks/bulk-dia-rules/cato | 0.2.0 |
 | <a name="module_if_rules"></a> [if\_rules](#module\_if\_rules) | catonetworks/bulk-if-rules/cato | 0.2.0 |
 | <a name="module_lan_fw_rules"></a> [lan\_fw\_rules](#module\_lan\_fw\_rules) | catonetworks/bulk-lan-fw-rules/cato | 0.2.0 |
-| <a name="module_pa_rules"></a> [pa\_rules](#module\_pa\_rules) | catonetworks/bulk-private-access/cato | 0.1.0 |
+| <a name="module_pa_rules"></a> [pa\_rules](#module\_pa\_rules) | catonetworks/bulk-private-access/cato | 0.1.1 |
 | <a name="module_rpf_rules"></a> [rpf\_rules](#module\_rpf\_rules) | catonetworks/bulk-rpf-rules/cato | 0.2.0 |
-| <a name="module_sb_rules"></a> [sb\_rules](#module\_sb\_rules) | catonetworks/bulk-sb-rules/cato | 0.1.0 |
+| <a name="module_sb_rules"></a> [sb\_rules](#module\_sb\_rules) | catonetworks/bulk-sb-rules/cato | 0.1.1 |
 | <a name="module_sites"></a> [sites](#module\_sites) | catonetworks/socket-bulk-sites/cato | 0.0.19 |
-| <a name="module_ssia_rules"></a> [ssia\_rules](#module\_ssia\_rules) | catonetworks/bulk-ssia-rules/cato | 0.1.0 |
-| <a name="module_st_rules"></a> [st\_rules](#module\_st\_rules) | catonetworks/bulk-st-rules/cato | 0.1.0 |
-| <a name="module_swp_rules"></a> [swp\_rules](#module\_swp\_rules) | catonetworks/bulk-swp-rules/cato | 0.1.0 |
+| <a name="module_ssia_rules"></a> [ssia\_rules](#module\_ssia\_rules) | catonetworks/bulk-ssia-rules/cato | 0.1.1 |
+| <a name="module_st_rules"></a> [st\_rules](#module\_st\_rules) | catonetworks/bulk-st-rules/cato | 0.1.1 |
+| <a name="module_swp_rules"></a> [swp\_rules](#module\_swp\_rules) | catonetworks/bulk-swp-rules/cato | 0.1.1 |
 | <a name="module_tls_rules"></a> [tls\_rules](#module\_tls\_rules) | catonetworks/bulk-tls-rules/cato | 0.2.0 |
-| <a name="module_ts_rules"></a> [ts\_rules](#module\_ts\_rules) | catonetworks/bulk-ts-rules/cato | 0.1.0 |
+| <a name="module_ts_rules"></a> [ts\_rules](#module\_ts\_rules) | catonetworks/bulk-ts-rules/cato | 0.1.1 |
 | <a name="module_wf_rules"></a> [wf\_rules](#module\_wf\_rules) | catonetworks/bulk-wf-rules/cato | 0.2.0 |
-| <a name="module_wnw_rules"></a> [wnw\_rules](#module\_wnw\_rules) | catonetworks/bulk-wnw-rules/cato | 0.1.0 |
+| <a name="module_wnw_rules"></a> [wnw\_rules](#module\_wnw\_rules) | catonetworks/bulk-wnw-rules/cato | 0.1.1 |
 
 ## Resources
 

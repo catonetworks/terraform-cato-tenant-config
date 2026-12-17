@@ -524,7 +524,7 @@ module "wnw_rules" {
   count      = local.present.wnw_rules ? 1 : 0
   depends_on = [terraform_data.configs_ready]
   source     = "catonetworks/bulk-wnw-rules/cato"
-  version    = "0.1.0"
+  version    = "0.2.0"
 
   wnw_rules_json_file_path = local.wnw_rules_json_file_path
 

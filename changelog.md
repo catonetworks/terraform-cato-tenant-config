@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (2026-12-16)
+
+### Featues
+- Fixed updating the wf_rule module version number
+
 ## 0.1.0 (2026-12-16)
 
 ### Features
