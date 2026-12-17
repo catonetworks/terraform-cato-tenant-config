@@ -56,7 +56,7 @@ locals {
 
 module "tenant_config" {
   source  = "catonetworks/tenant-config/cato"
-  version = ">= 0.1.1"
+  version = ">= 0.1.2"
 
   # Read every default-named JSON present in this folder.
   config_dir = local.config_dir
@@ -82,13 +82,63 @@ output "config_present" {
 ## config_data filenames
 
 `config_dir` expects the default filenames `catocli export` writes. The canonical
-type keys for `config_files` and the files they map to:
+`config_files` keys, what each manages, and the file it reads are listed per tier below.
 
-| Tier | Type keys → file |
+### Tier 0 — account dependencies
+
+File per key: `<key>.json` (e.g. `global_ip_ranges.json`).
+
+| Key | Manages |
 | --- | --- |
-| 0 — dependencies | `global_ip_ranges`, `custom_applications`, `fqdn_containers`, `ip_range_containers`, `mailing_lists`, `webhooks`, `subscription_groups`, `dhcp_relay_groups`, `allocated_ips` → `<key>.json` |
-| 1 — configs | `socket_sites`, `vsocket_sites`, `ipsec_sites`, `static_hosts`, `interconnect_sites`, `app_connectors`, `private_applications`, `groups` → `<key>.json` |
-| 2 — policies | `ao_rules`, `amfh_rules`, `atr_rules`, `apc_rules`, `cc_rules`, `dia_rules`, `ifw_rules`, `lan_fw_rules`, `pa_rules`, `rpf_rules`, `ssia_rules`, `swp_rules`, `sb_rules`, `st_rules`, `ts_rules`, `tls_rules`, `wf_rules`, `wnw_rules` → `all_<fam>_rules_and_sections.json` |
+| `global_ip_ranges` | Global IP ranges |
+| `custom_applications` | Custom applications |
+| `fqdn_containers` | FQDN containers |
+| `ip_range_containers` | IP address range containers |
+| `mailing_lists` | Mailing lists |
+| `webhooks` | Webhooks (notification integrations) |
+| `subscription_groups` | Subscription groups |
+| `dhcp_relay_groups` | DHCP relay groups |
+| `allocated_ips` | PoP-allocated IP addresses |
+
+### Tier 1 — sites & configs
+
+File per key: `<key>.json` (e.g. `socket_sites.json`).
+
+| Key | Manages |
+| --- | --- |
+| `socket_sites` | Physical/virtual socket sites (+ interfaces, ranges, LAG, Wi-Fi SSIDs) |
+| `vsocket_sites` | vSocket sites (AWS / Azure / GCP / ESX) |
+| `ipsec_sites` | IPSec IKEv2 sites |
+| `static_hosts` | Static hosts (per site) |
+| `interconnect_sites` | Cloud Interconnect sites |
+| `app_connectors` | ZTNA app connectors (and their connector groups) |
+| `private_applications` | Private applications (ZTNA) |
+| `groups` | Groups |
+
+### Tier 2 — policy families
+
+File per key: `all_<key>_and_sections.json` (e.g. `all_ifw_rules_and_sections.json`).
+
+| Key | Manages |
+| --- | --- |
+| `ao_rules` | ZTNA Always-On rules |
+| `amfh_rules` | Anti-Malware File Hash rules |
+| `atr_rules` | App Tenant Restriction rules |
+| `apc_rules` | Application Control rules |
+| `cc_rules` | Client Connectivity rules |
+| `dia_rules` | Dynamic IP Allocation rules |
+| `ifw_rules` | Internet Firewall rules |
+| `lan_fw_rules` | LAN Firewall (socketLan) rules |
+| `pa_rules` | Private Access rules |
+| `rpf_rules` | Remote Port Forwarding rules |
+| `ssia_rules` | SDP Static IP Allocation rules |
+| `swp_rules` | Site Web Proxy rules |
+| `sb_rules` | Socket Bypass rules |
+| `st_rules` | Split Tunnel rules |
+| `ts_rules` | Terminal Server rules |
+| `tls_rules` | TLS Inspection rules |
+| `wf_rules` | WAN Firewall rules |
+| `wnw_rules` | WAN Network rules |
 
 ## Two ways to supply config
 
@@ -102,7 +152,7 @@ locals {
 
 module "tenant_config" {
   source  = "catonetworks/tenant-config/cato"
-  version = ">= 0.1.1"
+  version = ">= 0.1.2"
 
   config_dir = local.config_dir
 }
@@ -124,51 +174,53 @@ locals {
 
 module "tenant_config" {
   source  = "catonetworks/tenant-config/cato"
-  version = ">= 0.1.1"
+  version = ">= 0.1.2"
 
   # Fallback for any type not explicitly listed below.
   config_dir = local.config_dir
 
   # var.config_files is merged last so it can still override any of these.
   config_files = merge({
-    # Tier 0 -- dependencies
-    global_ip_ranges    = "${local.config_dir}/global_ip_ranges.json"
-    custom_applications = "${local.config_dir}/custom_applications.json"
-    fqdn_containers     = "${local.config_dir}/fqdn_containers.json"
-    ip_range_containers = "${local.config_dir}/ip_range_containers.json"
-    mailing_lists       = "${local.config_dir}/mailing_lists.json"
-    webhooks            = "${local.config_dir}/webhooks.json"
-    subscription_groups = "${local.config_dir}/subscription_groups.json"
-    dhcp_relay_groups   = "${local.config_dir}/dhcp_relay_groups.json"
-    allocated_ips       = "${local.config_dir}/allocated_ips.json"
-    # Tier 1 -- configs
-    socket_sites         = "${local.config_dir}/socket_sites.json"
-    vsocket_sites        = "${local.config_dir}/vsocket_sites.json"
-    ipsec_sites          = "${local.config_dir}/ipsec_sites.json"
-    static_hosts         = "${local.config_dir}/static_hosts.json"
-    interconnect_sites   = "${local.config_dir}/interconnect_sites.json"
-    app_connectors       = "${local.config_dir}/app_connectors.json"
-    private_applications = "${local.config_dir}/private_applications.json"
-    groups               = "${local.config_dir}/groups.json"
-    # Tier 2 -- policy families
-    ao_rules     = "${local.config_dir}/all_ao_rules_and_sections.json"
-    amfh_rules   = "${local.config_dir}/all_amfh_rules_and_sections.json"
-    atr_rules    = "${local.config_dir}/all_atr_rules_and_sections.json"
-    apc_rules    = "${local.config_dir}/all_apc_rules_and_sections.json"
-    cc_rules     = "${local.config_dir}/all_cc_rules_and_sections.json"
-    dia_rules    = "${local.config_dir}/all_dia_rules_and_sections.json"
-    ifw_rules    = "${local.config_dir}/all_ifw_rules_and_sections.json"
-    lan_fw_rules = "${local.config_dir}/all_lan_fw_rules_and_sections.json"
-    pa_rules     = "${local.config_dir}/all_pa_rules_and_sections.json"
-    rpf_rules    = "${local.config_dir}/all_rpf_rules_and_sections.json"
-    ssia_rules   = "${local.config_dir}/all_ssia_rules_and_sections.json"
-    swp_rules    = "${local.config_dir}/all_swp_rules_and_sections.json"
-    sb_rules     = "${local.config_dir}/all_sb_rules_and_sections.json"
-    st_rules     = "${local.config_dir}/all_st_rules_and_sections.json"
-    ts_rules     = "${local.config_dir}/all_ts_rules_and_sections.json"
-    tls_rules    = "${local.config_dir}/all_tls_rules_and_sections.json"
-    wf_rules     = null # e.g. skip WAN Firewall on this target
-    wnw_rules    = "${local.config_dir}/all_wnw_rules_and_sections.json"
+    # ---- Tier 0: account dependencies ----
+    global_ip_ranges    = "${local.config_dir}/global_ip_ranges.json" # Global IP ranges
+    custom_applications = "${local.config_dir}/custom_applications.json" # Custom applications
+    fqdn_containers     = "${local.config_dir}/fqdn_containers.json" # FQDN containers
+    ip_range_containers = "${local.config_dir}/ip_range_containers.json" # IP address range containers
+    mailing_lists       = "${local.config_dir}/mailing_lists.json" # Mailing lists
+    webhooks            = "${local.config_dir}/webhooks.json" # Webhooks (notification integrations)
+    subscription_groups = "${local.config_dir}/subscription_groups.json" # Subscription groups
+    dhcp_relay_groups   = "${local.config_dir}/dhcp_relay_groups.json" # DHCP relay groups
+    allocated_ips       = "${local.config_dir}/allocated_ips.json" # PoP-allocated IP addresses
+
+    # ---- Tier 1: sites & configs ----
+    socket_sites         = "${local.config_dir}/socket_sites.json" # Physical/virtual socket sites (+ interfaces, ranges, LAG, Wi-Fi SSIDs)
+    vsocket_sites        = "${local.config_dir}/vsocket_sites.json" # vSocket sites (AWS / Azure / GCP / ESX)
+    ipsec_sites          = "${local.config_dir}/ipsec_sites.json" # IPSec IKEv2 sites
+    static_hosts         = "${local.config_dir}/static_hosts.json" # Static hosts (per site)
+    interconnect_sites   = "${local.config_dir}/interconnect_sites.json" # Cloud Interconnect sites
+    app_connectors       = "${local.config_dir}/app_connectors.json" # ZTNA app connectors (and their connector groups)
+    private_applications = "${local.config_dir}/private_applications.json" # Private applications (ZTNA)
+    groups               = "${local.config_dir}/groups.json" # Advanced Groups
+
+    # ---- Tier 2: policy families ----
+    ao_rules     = "${local.config_dir}/all_ao_rules_and_sections.json" # ZTNA Always-On rules
+    amfh_rules   = "${local.config_dir}/all_amfh_rules_and_sections.json" # Anti-Malware File Hash rules
+    atr_rules    = "${local.config_dir}/all_atr_rules_and_sections.json" # App Tenant Restriction rules
+    apc_rules    = "${local.config_dir}/all_apc_rules_and_sections.json" # Application Control rules
+    cc_rules     = "${local.config_dir}/all_cc_rules_and_sections.json" # Client Connectivity rules
+    dia_rules    = "${local.config_dir}/all_dia_rules_and_sections.json" # Dynamic IP Allocation rules
+    ifw_rules    = "${local.config_dir}/all_ifw_rules_and_sections.json" # Internet Firewall rules
+    lan_fw_rules = "${local.config_dir}/all_lan_fw_rules_and_sections.json" # LAN Firewall (socketLan) rules
+    pa_rules     = "${local.config_dir}/all_pa_rules_and_sections.json" # Private Access rules
+    rpf_rules    = "${local.config_dir}/all_rpf_rules_and_sections.json" # Remote Port Forwarding rules
+    ssia_rules   = "${local.config_dir}/all_ssia_rules_and_sections.json" # SDP Static IP Allocation rules
+    swp_rules    = "${local.config_dir}/all_swp_rules_and_sections.json" # Site Web Proxy rules
+    sb_rules     = "${local.config_dir}/all_sb_rules_and_sections.json" # Socket Bypass rules
+    st_rules     = "${local.config_dir}/all_st_rules_and_sections.json" # Split Tunnel rules
+    ts_rules     = "${local.config_dir}/all_ts_rules_and_sections.json" # Terminal Server rules
+    tls_rules    = "${local.config_dir}/all_tls_rules_and_sections.json" # TLS Inspection rules
+    wf_rules     = null # WAN Firewall rules (null here = example how to skip a family on this target)
+    wnw_rules    = "${local.config_dir}/all_wnw_rules_and_sections.json" # WAN Network rules
   }, var.config_files)
 
   # Brownfield - Add specific rule types to import using ids in the source config data
@@ -273,7 +325,7 @@ and set `import_all_from_ids = true`; every Tier 0/1 object, site, and policy fa
 ```hcl
 module "tenant_config" {
   source  = "catonetworks/tenant-config/cato"
-  version = ">= 0.1.1"
+  version = ">= 0.1.2"
 
   config_dir = local.config_dir
 
@@ -295,7 +347,7 @@ Families set to `false`/absent are created; `import_all_from_ids` stays `false` 
 ```hcl
 module "tenant_config" {
   source  = "catonetworks/tenant-config/cato"
-  version = ">= 0.1.1"
+  version = ">= 0.1.2"
 
   config_files = merge({
     ifw_rules = "${local.config_dir}/all_ifw_rules_and_sections.json"
@@ -323,9 +375,12 @@ Scope and precedence:
   the native Private Access sections, and all 18 policy families. The per-family
   `import_from_ids` map is **not** consulted.
 - **`import_all_from_ids = false`** (default) — each policy family reads `import_from_ids[<key>]`
-  (absent/false = create), so you can mix created and adopted families in one apply. Keys match
-  `config_files` exactly (`ifw_rules`, `wf_rules`, ...). Tier 0/1 objects are created in this mode;
-  set `import_all_from_ids = true` to adopt them too.
+  (absent/false = create), so you can mix created and adopted families in one apply. Valid keys are
+  the **18 policy-family (`*_rules`) keys only** — `ao_rules`, `amfh_rules`, `atr_rules`, `apc_rules`,
+  `cc_rules`, `dia_rules`, `ifw_rules`, `lan_fw_rules`, `pa_rules`, `rpf_rules`, `ssia_rules`,
+  `swp_rules`, `sb_rules`, `st_rules`, `ts_rules`, `tls_rules`, `wf_rules`, `wnw_rules`. Tier 0/1 keys
+  (sites, groups, app connectors, …) are **not** accepted here; Tier 0/1 objects are created in this
+  mode — set `import_all_from_ids = true` to adopt them too.
 
 A clean whole-tenant adoption of an export taken from the same tenant reads
 `N to import, 0 destroy`, with every real object imported and only the synthetic resources
@@ -534,24 +589,24 @@ Apache 2 Licensed. See [LICENSE](./LICENSE) for full details.
 | Name | Source | Version |
 | ---- | ------ | ------- |
 | <a name="module_amfh_rules"></a> [amfh\_rules](#module\_amfh\_rules) | catonetworks/bulk-amfh-rules/cato | 0.2.0 |
-| <a name="module_ao_rules"></a> [ao\_rules](#module\_ao\_rules) | catonetworks/bulk-ao-rules/cato | 0.1.1 |
+| <a name="module_ao_rules"></a> [ao\_rules](#module\_ao\_rules) | catonetworks/bulk-ao-rules/cato | 0.1.0 |
 | <a name="module_apc_rules"></a> [apc\_rules](#module\_apc\_rules) | catonetworks/bulk-app-control-rules/cato | 0.2.0 |
 | <a name="module_atr_rules"></a> [atr\_rules](#module\_atr\_rules) | catonetworks/bulk-atr-rules/cato | 0.2.0 |
 | <a name="module_cc_rules"></a> [cc\_rules](#module\_cc\_rules) | catonetworks/bulk-cc-rules/cato | 0.2.0 |
 | <a name="module_dia_rules"></a> [dia\_rules](#module\_dia\_rules) | catonetworks/bulk-dia-rules/cato | 0.2.0 |
 | <a name="module_if_rules"></a> [if\_rules](#module\_if\_rules) | catonetworks/bulk-if-rules/cato | 0.2.0 |
 | <a name="module_lan_fw_rules"></a> [lan\_fw\_rules](#module\_lan\_fw\_rules) | catonetworks/bulk-lan-fw-rules/cato | 0.2.0 |
-| <a name="module_pa_rules"></a> [pa\_rules](#module\_pa\_rules) | catonetworks/bulk-private-access/cato | 0.1.1 |
+| <a name="module_pa_rules"></a> [pa\_rules](#module\_pa\_rules) | catonetworks/bulk-private-access/cato | 0.1.0 |
 | <a name="module_rpf_rules"></a> [rpf\_rules](#module\_rpf\_rules) | catonetworks/bulk-rpf-rules/cato | 0.2.0 |
-| <a name="module_sb_rules"></a> [sb\_rules](#module\_sb\_rules) | catonetworks/bulk-sb-rules/cato | 0.1.1 |
+| <a name="module_sb_rules"></a> [sb\_rules](#module\_sb\_rules) | catonetworks/bulk-sb-rules/cato | 0.1.0 |
 | <a name="module_sites"></a> [sites](#module\_sites) | catonetworks/socket-bulk-sites/cato | 0.0.19 |
-| <a name="module_ssia_rules"></a> [ssia\_rules](#module\_ssia\_rules) | catonetworks/bulk-ssia-rules/cato | 0.1.1 |
-| <a name="module_st_rules"></a> [st\_rules](#module\_st\_rules) | catonetworks/bulk-st-rules/cato | 0.1.1 |
-| <a name="module_swp_rules"></a> [swp\_rules](#module\_swp\_rules) | catonetworks/bulk-swp-rules/cato | 0.1.1 |
+| <a name="module_ssia_rules"></a> [ssia\_rules](#module\_ssia\_rules) | catonetworks/bulk-ssia-rules/cato | 0.1.0 |
+| <a name="module_st_rules"></a> [st\_rules](#module\_st\_rules) | catonetworks/bulk-st-rules/cato | 0.1.0 |
+| <a name="module_swp_rules"></a> [swp\_rules](#module\_swp\_rules) | catonetworks/bulk-swp-rules/cato | 0.1.0 |
 | <a name="module_tls_rules"></a> [tls\_rules](#module\_tls\_rules) | catonetworks/bulk-tls-rules/cato | 0.2.0 |
-| <a name="module_ts_rules"></a> [ts\_rules](#module\_ts\_rules) | catonetworks/bulk-ts-rules/cato | 0.1.1 |
+| <a name="module_ts_rules"></a> [ts\_rules](#module\_ts\_rules) | catonetworks/bulk-ts-rules/cato | 0.1.0 |
 | <a name="module_wf_rules"></a> [wf\_rules](#module\_wf\_rules) | catonetworks/bulk-wf-rules/cato | 0.2.0 |
-| <a name="module_wnw_rules"></a> [wnw\_rules](#module\_wnw\_rules) | catonetworks/bulk-wnw-rules/cato | 0.1.1 |
+| <a name="module_wnw_rules"></a> [wnw\_rules](#module\_wnw\_rules) | catonetworks/bulk-wnw-rules/cato | 0.2.0 |
 
 ## Resources
 
@@ -598,7 +653,7 @@ Apache 2 Licensed. See [LICENSE](./LICENSE) for full details.
 | <a name="input_dia_rule_section_id_to_start_after"></a> [dia\_rule\_section\_id\_to\_start\_after](#input\_dia\_rule\_section\_id\_to\_start\_after) | Dynamic IP Allocation: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity. | `string` | `null` | no |
 | <a name="input_if_rule_section_id_to_start_after"></a> [if\_rule\_section\_id\_to\_start\_after](#input\_if\_rule\_section\_id\_to\_start\_after) | Internet Firewall: section id to start adding rules after (append ordering for brownfield). EFFECTIVE -- passed to the if-rules bulk module's cato\_bulk\_if\_move\_rule. Default null appends at end. | `string` | `null` | no |
 | <a name="input_import_all_from_ids"></a> [import\_all\_from\_ids](#input\_import\_all\_from\_ids) | Blanket brownfield import toggle for the WHOLE tenant. true = adopt every existing object by id (import-everything mode): all 18 policy families (bypassing import\_from\_ids), native PA sections, and all Tier 0/1 dependency + site objects. false (default) = defer to import\_from\_ids per policy family; Tier 0/1 objects create (set true to adopt them too). Requires Terraform >= 1.16.0. | `bool` | `false` | no |
-| <a name="input_import_from_ids"></a> [import\_from\_ids](#input\_import\_from\_ids) | Per-family brownfield import toggle keyed by the config\_files key for that family (ifw\_rules, wf\_rules, ...), matching config\_files/config\_filenames exactly. true = adopt that family's existing objects by id instead of creating them. Requires Terraform >= 1.16.0. Absent/false = normal create. Ignored for every family when import\_all\_from\_ids = true. | `map(bool)` | `{}` | no |
+| <a name="input_import_from_ids"></a> [import\_from\_ids](#input\_import\_from\_ids) | Per-family brownfield import toggle. Valid keys are the 18 policy-family (*\_rules) keys ONLY (ifw\_rules, wf\_rules, ...), matching those config\_files keys exactly; Tier 0/1 keys are not accepted (adopt Tier 0/1 via import\_all\_from\_ids). true = adopt that family's existing objects by id instead of creating them. Requires Terraform >= 1.16.0. Absent/false = normal create. Ignored for every family when import\_all\_from\_ids = true. | `map(bool)` | `{}` | no |
 | <a name="input_lan_fw_rule_section_id_to_start_after"></a> [lan\_fw\_rule\_section\_id\_to\_start\_after](#input\_lan\_fw\_rule\_section\_id\_to\_start\_after) | LAN Firewall: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity. | `string` | `null` | no |
 | <a name="input_pa_rule_section_id_to_start_after"></a> [pa\_rule\_section\_id\_to\_start\_after](#input\_pa\_rule\_section\_id\_to\_start\_after) | Private Access: section id to start adding rules after. NO-OP today (this family has no cato\_bulk\_*\_move\_rule resource); reserved for interface parity. | `string` | `null` | no |
 | <a name="input_rpf_rule_section_id_to_start_after"></a> [rpf\_rule\_section\_id\_to\_start\_after](#input\_rpf\_rule\_section\_id\_to\_start\_after) | Remote Port Forward: section id to start adding rules after. NO-OP today (provider has no move-rule positioning for this family); reserved for interface parity. | `string` | `null` | no |

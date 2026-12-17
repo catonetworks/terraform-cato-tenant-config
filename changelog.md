@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 (2026-12-17)
+- Updated documentation to include descriptions of various config types
+
+### Featues
+- Fixed updating the wf_rule module version number
+
 ## 0.1.1 (2026-12-16)
 
 ### Featues

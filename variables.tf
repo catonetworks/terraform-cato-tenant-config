@@ -138,15 +138,19 @@ variable "allow_empty_policy" {
 # Absent/false for a family = normal create. Requires Terraform >= 1.16.0, because the
 # import blocks live INSIDE the bulk submodules (import blocks in a child module).
 #
-# Keys match config_files / locals.config_filenames EXACTLY (ifw_rules, wf_rules, ...),
-# not a bare family prefix, so a deployment uses the same key in both maps. All 18
-# policy families are wired through to their bulk module's import_from_ids toggle.
+# Valid keys are the 18 POLICY-FAMILY (*_rules) keys ONLY -- ao_rules, amfh_rules,
+# atr_rules, apc_rules, cc_rules, dia_rules, ifw_rules, lan_fw_rules, pa_rules,
+# rpf_rules, ssia_rules, swp_rules, sb_rules, st_rules, ts_rules, tls_rules, wf_rules,
+# wnw_rules -- matching those config_files keys exactly. Tier 0/1 config_files keys
+# (sites, groups, app connectors, ...) are NOT accepted here; adopt Tier 0/1 objects
+# with import_all_from_ids = true. All 18 families are wired to their bulk module's
+# import_from_ids toggle.
 #
 # PRECEDENCE: var.import_all_from_ids (below) wins. When it is true every family
 # imports and this per-family map is NOT consulted. When it is false/unset, each
 # family reads this map (absent/false = normal create).
 variable "import_from_ids" {
-  description = "Per-family brownfield import toggle keyed by the config_files key for that family (ifw_rules, wf_rules, ...), matching config_files/config_filenames exactly. true = adopt that family's existing objects by id instead of creating them. Requires Terraform >= 1.16.0. Absent/false = normal create. Ignored for every family when import_all_from_ids = true."
+  description = "Per-family brownfield import toggle. Valid keys are the 18 policy-family (*_rules) keys ONLY (ifw_rules, wf_rules, ...), matching those config_files keys exactly; Tier 0/1 keys are not accepted (adopt Tier 0/1 via import_all_from_ids). true = adopt that family's existing objects by id instead of creating them. Requires Terraform >= 1.16.0. Absent/false = normal create. Ignored for every family when import_all_from_ids = true."
   type        = map(bool)
   default     = {}
 }
